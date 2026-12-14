@@ -1,6 +1,7 @@
 import { coingeckoSource, fetchMarkets, fetchSol } from '../lib/coingecko';
 import { cache, fail, json, rateLimit } from '../lib/http';
 import { generateLevel, utcDate, type DailyLevel } from '../lib/level';
+import { dailyLevelHeaders, shortCacheHeaders } from '../lib/cacheHeaders';
 
 const TTL_S = 3 * 24 * 3600;
 
@@ -17,7 +18,7 @@ export async function GET(req: Request): Promise<Response> {
   const now = new Date();
   const date = utcDate(now);
   const key = `rd:level:${date}`;
-  const cacheHeaders = { 'cache-control': 'public, max-age=60, s-maxage=300' };
+  const cacheHeaders = dailyLevelHeaders(now);
 
   try {
     const cached = await cache.get<SourcedLevel>(key);
@@ -46,11 +47,11 @@ export async function GET(req: Request): Promise<Response> {
     // CoinGecko ne répond pas (ou limite de débit 429) : dernier niveau connu, marqué « stale ».
     try {
       const last = await cache.get<SourcedLevel>('rd:level:last');
-      if (last) return json(req, { ...last, stale: true }, 200, { 'cache-control': 'no-store', ...srcHeader(last.source) });
+      if (last) return json(req, { ...last, stale: true }, 200, { ...shortCacheHeaders(), ...srcHeader(last.source) });
     } catch {
       /* rien */
     }
-    return json(req, { available: false }, 200, { 'cache-control': 'no-store' });
+    return json(req, { available: false }, 200, shortCacheHeaders());
   }
 }
 

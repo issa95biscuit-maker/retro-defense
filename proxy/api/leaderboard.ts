@@ -19,7 +19,7 @@ export async function GET(req: Request): Promise<Response> {
     for (let i = 0; i + 1 < rows.length; i += 2) {
       top.push({ rank: top.length + 1, wallet: String(rows[i]), score: Number(rows[i + 1]) });
     }
-    return json(req, { date, top }, 200, { 'cache-control': 'public, max-age=15, s-maxage=15' });
+    return json(req, { date, top }, 200, { 'cache-control': 'no-store' });
   } catch {
     return fail(req, 503, 'leaderboard_unavailable');
   }
