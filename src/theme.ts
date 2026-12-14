@@ -111,6 +111,20 @@ export const fonts = { pixel: 'PressStart2P' } as const
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const
 
 export const sizes = {
+  /** Logo 3D extrudé de l'accueil (Reanimated). */
+  logo3d: {
+    revealMs: 1100,
+    swayMs: 2400,
+    swayDeg: 7,
+    tiltDeg: 10,
+    perspective: 600,
+    layersHigh: 6,
+    layersLow: 2,
+    stepPx: 1.2,
+    parallaxPx: 10,
+  },
+  /** Micro-interactions 3D de l'interface. */
+  ui3d: { pressTiltDeg: 10, perspective: 500, flipMs: 420, flipStaggerMs: 70, rowStaggerMs: 40, rowStaggerMax: 12 },
   radius: 10,
   pad: 12,
   gap: 10,

@@ -10,7 +10,10 @@ import { CoinGeckoAttribution, Disclaimer } from '@/components/legal'
 import { HeroArt } from '@/components/hero-art'
 import { NeonButton } from '@/components/neon-button'
 import { Panel } from '@/components/panel'
-import { Logo } from '@/components/pixel-title'
+import { Logo3D } from '@/components/logo-3d'
+import { useTilt } from '@/components/use-tilt'
+import Animated, { FlipInXUp, FlipInYLeft, useAnimatedStyle } from 'react-native-reanimated'
+import { getSettings } from '@/src/settings'
 import { Screen } from '@/components/screen'
 import { StateView } from '@/components/state-view'
 import type { DailyLevel, LevelResult } from '@/src/game/level-types'
@@ -26,6 +29,9 @@ export default function HomeScreen() {
   const [level, setLevel] = useState<LevelResult | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const router = useRouter()
+  const [hi] = useState(() => getSettings().quality !== 'low')
+  const tilt = useTilt(hi)
+  const heroStyle = useAnimatedStyle(() => ({ transform: [{ translateX: -tilt.get() * sizes.logo3d.parallaxPx }] }))
 
   useEffect(() => {
     let alive = true
@@ -73,9 +79,11 @@ export default function HomeScreen() {
     <Screen>
       <View style={styles.row}>
         <View style={styles.left}>
-          <Logo />
+          <Logo3D hi={hi} tiltX={tilt} />
           <Text style={styles.tag}>Robots contre aliens · le marché crée ton niveau du jour</Text>
-          <HeroArt />
+          <Animated.View style={heroStyle}>
+            <HeroArt />
+          </Animated.View>
           <NeonButton
             title="▶ JOUER LE NIVEAU DU JOUR"
             disabled={!ok}
@@ -157,8 +165,13 @@ function DailyCard({ level }: { level: DailyLevel }) {
     <View style={styles.card}>
       <View style={styles.kpis}>
         <Kpi label="SOL 24 H" value={(sol === null ? '' : sol < 0 ? '▼ ' : '▲ ') + fmtPct(sol)} color={solColor} />
-        <Kpi label="VAGUES" value={String(waves.length)} color={colors.warn} />
-        <Kpi label="BOSS" value={level.boss ? 'OUI' : 'NON'} color={level.boss ? colors.boss : colors.textDim} />
+        <Kpi delay={sizes.ui3d.flipStaggerMs} label="VAGUES" value={String(waves.length)} color={colors.warn} />
+        <Kpi
+          delay={sizes.ui3d.flipStaggerMs * 2}
+          label="BOSS"
+          value={level.boss ? 'OUI' : 'NON'}
+          color={level.boss ? colors.boss : colors.textDim}
+        />
       </View>
       {level.bearMarket ? <Text style={[styles.badge, { color: colors.danger }]}>MARCHÉ BAISSIER</Text> : null}
       <View style={styles.chips}>
@@ -166,7 +179,11 @@ function DailyCard({ level }: { level: DailyLevel }) {
           const l = labels.waves[i]
           const ac = ALIEN_COLOR[w?.alienType ?? ''] ?? colors.textDim
           return (
-            <View key={i} style={[styles.chip, { borderColor: ac }]}>
+            <Animated.View
+              key={i}
+              entering={FlipInXUp.delay(i * sizes.ui3d.flipStaggerMs).duration(sizes.ui3d.flipMs)}
+              style={[styles.chip, { borderColor: ac }]}
+            >
               <Text style={styles.chipHead}>
                 V{i + 1} <Text style={{ color: ac }}>{ALIEN_FR[w?.alienType ?? ''] ?? 'N/D'}</Text> ×{w?.count ?? 'n/d'}
               </Text>
@@ -179,7 +196,7 @@ function DailyCard({ level }: { level: DailyLevel }) {
               >
                 {l ? l.symbol + ' ' + l.pct : 'n/d'}
               </Text>
-            </View>
+            </Animated.View>
           )
         })}
       </View>
@@ -207,14 +224,19 @@ function DailyCard({ level }: { level: DailyLevel }) {
   )
 }
 
-function Kpi({ label, value, color }: { label: string; value: string; color: string }) {
+function Kpi({ label, value, color, delay = 0 }: { label: string; value: string; color: string; delay?: number }) {
   return (
-    <View style={styles.kpi} accessible accessibilityLabel={label + ' ' + value}>
+    <Animated.View
+      entering={FlipInYLeft.delay(delay).duration(sizes.ui3d.flipMs)}
+      style={styles.kpi}
+      accessible
+      accessibilityLabel={label + ' ' + value}
+    >
       <Text style={styles.kpiLabel}>{label}</Text>
       <Text style={[styles.kpiValue, { color }]} numberOfLines={1}>
         {value}
       </Text>
-    </View>
+    </Animated.View>
   )
 }
 
