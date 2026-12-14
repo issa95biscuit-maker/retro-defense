@@ -1,0 +1,261 @@
+import {
+  PaintStyle,
+  Skia,
+  StrokeCap,
+  matchFont,
+  type SkColor,
+  type SkFont,
+  type SkPaint,
+  type SkPath,
+} from '@shopify/react-native-skia'
+import { colors } from '@/src/theme'
+
+/**
+ * Objets Skia créés UNE seule fois (peintures, couleurs, formes unitaires) pour ne rien allouer
+ * dans la boucle de rendu. Les formes sont définies dans une case de taille 1 centrée sur (0, 0)
+ * et dessinées avec canvas.translate + canvas.scale.
+ */
+export type ColorKey = keyof typeof colors
+
+let colorCache: Partial<Record<ColorKey, SkColor>> = {}
+export function col(k: ColorKey): SkColor {
+  let c = colorCache[k]
+  if (!c) {
+    c = Skia.Color(colors[k])
+    colorCache[k] = c
+  }
+  return c
+}
+
+export interface Paints {
+  fill: SkPaint
+  stroke: SkPaint
+  line: SkPaint
+}
+let paints: Paints | null = null
+export function getPaints(): Paints {
+  if (paints) return paints
+  const fill = Skia.Paint()
+  fill.setAntiAlias(true)
+  fill.setStyle(PaintStyle.Fill)
+  const stroke = Skia.Paint()
+  stroke.setAntiAlias(true)
+  stroke.setStyle(PaintStyle.Stroke)
+  stroke.setStrokeCap(StrokeCap.Round)
+  const line = Skia.Paint()
+  line.setAntiAlias(true)
+  line.setStyle(PaintStyle.Stroke)
+  line.setStrokeCap(StrokeCap.Round)
+  paints = { fill, stroke, line }
+  return paints
+}
+
+export function setPaint(p: SkPaint, k: ColorKey, alpha = 1): SkPaint {
+  p.setColor(col(k))
+  p.setAlphaf(alpha)
+  return p
+}
+
+const R = (x: number, y: number, w: number, h: number) => Skia.XYWHRect(x, y, w, h)
+const RR = (x: number, y: number, w: number, h: number, r: number) => Skia.RRectXY(R(x, y, w, h), r, r)
+
+export interface Shapes {
+  unitRect: SkPath // [0,1] x [0,1] (barres de vie, couloirs)
+  generator: SkPath
+  generatorCore: SkPath
+  laser: SkPath
+  laserEye: SkPath
+  shield: SkPath
+  shieldMarks: SkPath
+  fast: SkPath
+  fastEyes: SkPath
+  tank: SkPath
+  tankEyes: SkPath
+  flyer: SkPath
+  flyerEye: SkPath
+  boss: SkPath
+  bossLights: SkPath
+  drone: SkPath // cockpit
+  droneEyes: SkPath
+  ring: SkPath // explosion (cercle de rayon 1)
+  crosshair: SkPath
+}
+
+let shapes: Shapes | null = null
+export function getShapes(): Shapes {
+  if (shapes) return shapes
+  const B = () => Skia.PathBuilder.Make()
+
+  const hex = B()
+  for (let i = 0; i < 6; i++) {
+    const a = (Math.PI / 3) * i + Math.PI / 6
+    const x = Math.cos(a) * 0.34
+    const y = Math.sin(a) * 0.3
+    if (i === 0) hex.moveTo(x, y)
+    else hex.lineTo(x, y)
+  }
+  hex.close()
+  // mandibules
+  hex.moveTo(-0.34, 0.12).lineTo(-0.44, 0.2).moveTo(-0.34, -0.12).lineTo(-0.44, -0.2)
+
+  const cross = B()
+  cross.addCircle(0, 0, 0.6)
+  cross.moveTo(-1, 0).lineTo(-0.3, 0).moveTo(0.3, 0).lineTo(1, 0)
+  cross.moveTo(0, -1).lineTo(0, -0.3).moveTo(0, 0.3).lineTo(0, 1)
+
+  shapes = {
+    unitRect: B()
+      .addRect(R(0, 0, 1, 1))
+      .detach(),
+    // Générateur : boîtier carré + antenne
+    generator: B()
+      .addRRect(RR(-0.3, -0.26, 0.6, 0.58, 0.1))
+      .moveTo(0, -0.26)
+      .lineTo(0, -0.4)
+      .addCircle(0, -0.42, 0.04)
+      .moveTo(-0.3, 0.2)
+      .lineTo(-0.38, 0.32)
+      .moveTo(0.3, 0.2)
+      .lineTo(0.38, 0.32)
+      .detach(),
+    generatorCore: B().addCircle(0, 0.03, 0.13).detach(),
+    // Laser : corps + canon vers la droite + chenilles
+    laser: B()
+      .addRRect(RR(-0.3, -0.24, 0.44, 0.44, 0.08))
+      .addRect(R(0.14, -0.08, 0.26, 0.12))
+      .addRRect(RR(-0.36, 0.22, 0.56, 0.12, 0.05))
+      .detach(),
+    laserEye: B().addCircle(-0.08, -0.04, 0.07).detach(),
+    // Bouclier : grand panneau vertical
+    shield: B()
+      .addRRect(RR(-0.18, -0.4, 0.36, 0.8, 0.12))
+      .detach(),
+    shieldMarks: B()
+      .moveTo(-0.09, -0.2)
+      .lineTo(0, -0.27)
+      .lineTo(0.09, -0.2)
+      .moveTo(-0.09, -0.02)
+      .lineTo(0, -0.09)
+      .lineTo(0.09, -0.02)
+      .moveTo(-0.09, 0.16)
+      .lineTo(0, 0.09)
+      .lineTo(0.09, 0.16)
+      .detach(),
+    // Rapide : soucoupe
+    fast: B()
+      .addOval(R(-0.34, -0.06, 0.68, 0.2))
+      .addCircle(0, -0.08, 0.13)
+      .moveTo(-0.18, 0.12)
+      .lineTo(-0.24, 0.24)
+      .moveTo(0.18, 0.12)
+      .lineTo(0.24, 0.24)
+      .detach(),
+    fastEyes: B().addCircle(-0.05, -0.1, 0.03).addCircle(0.05, -0.1, 0.03).detach(),
+    // Tank : hexagone blindé + mandibules
+    tank: hex.detach(),
+    tankEyes: B().addCircle(-0.12, -0.06, 0.05).addCircle(0.06, -0.06, 0.05).addCircle(-0.03, 0.08, 0.04).detach(),
+    // Volant : ailes en delta
+    flyer: B()
+      .moveTo(-0.32, 0)
+      .lineTo(0.3, -0.26)
+      .lineTo(0.12, 0)
+      .lineTo(0.3, 0.26)
+      .close()
+      .addCircle(-0.08, 0, 0.1)
+      .detach(),
+    flyerEye: B().addCircle(-0.12, -0.02, 0.035).detach(),
+    // Rug Mothership : grand vaisseau
+    boss: B()
+      .addOval(R(-0.48, -0.12, 0.96, 0.3))
+      .addOval(R(-0.22, -0.3, 0.44, 0.3))
+      .moveTo(-0.3, 0.16)
+      .lineTo(-0.38, 0.32)
+      .moveTo(0, 0.18)
+      .lineTo(0, 0.34)
+      .moveTo(0.3, 0.16)
+      .lineTo(0.38, 0.32)
+      .detach(),
+    bossLights: B()
+      .addCircle(-0.34, 0.03, 0.035)
+      .addCircle(-0.17, 0.05, 0.035)
+      .addCircle(0, 0.06, 0.035)
+      .addCircle(0.17, 0.05, 0.035)
+      .addCircle(0.34, 0.03, 0.035)
+      .detach(),
+    // Drone du cockpit : vu de face (rayon ~0.5)
+    drone: B()
+      .addCircle(0, 0, 0.3)
+      .moveTo(-0.3, 0)
+      .lineTo(-0.5, -0.18)
+      .lineTo(-0.5, 0.18)
+      .close()
+      .moveTo(0.3, 0)
+      .lineTo(0.5, -0.18)
+      .lineTo(0.5, 0.18)
+      .close()
+      .detach(),
+    droneEyes: B().addCircle(-0.1, -0.05, 0.06).addCircle(0.1, -0.05, 0.06).detach(),
+    ring: B().addCircle(0, 0, 1).detach(),
+    crosshair: cross.detach(),
+  }
+  return shapes
+}
+
+let font: SkFont | null | undefined
+/** Police système (null si indisponible : on n'affiche simplement pas le texte). */
+export function getFont(size: number): SkFont | null {
+  if (font !== undefined) return font
+  try {
+    font = matchFont({ fontFamily: 'sans-serif', fontSize: size, fontWeight: 'bold' })
+  } catch {
+    font = null
+  }
+  return font
+}
+
+/** Dessine une forme unitaire : remplissage translucide + contour néon. */
+export function drawShape(
+  canvas: import('@shopify/react-native-skia').SkCanvas,
+  path: SkPath,
+  x: number,
+  y: number,
+  scale: number,
+  color: ColorKey,
+  strokePx: number,
+  fillAlpha: number,
+): void {
+  const p = getPaints()
+  canvas.save()
+  canvas.translate(x, y)
+  canvas.scale(scale, scale)
+  if (fillAlpha > 0) {
+    canvas.drawPath(path, setPaint(p.fill, color, fillAlpha))
+  }
+  p.stroke.setStrokeWidth(strokePx / scale)
+  canvas.drawPath(path, setPaint(p.stroke, color, 1))
+  canvas.restore()
+}
+
+/** Remplit une forme unitaire (sans contour). */
+export function fillShape(
+  canvas: import('@shopify/react-native-skia').SkCanvas,
+  path: SkPath,
+  x: number,
+  y: number,
+  scaleX: number,
+  scaleY: number,
+  color: ColorKey,
+  alpha = 1,
+): void {
+  const p = getPaints()
+  canvas.save()
+  canvas.translate(x, y)
+  canvas.scale(scaleX, scaleY)
+  canvas.drawPath(path, setPaint(p.fill, color, alpha))
+  canvas.restore()
+}
+
+/** Pour les tests visuels ou un changement de thème à chaud. */
+export function resetSkiaKit(): void {
+  colorCache = {}
+}

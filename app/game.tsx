@@ -1,0 +1,617 @@
+import { createPicture } from '@shopify/react-native-skia'
+import { useLocalSearchParams, useRouter } from 'expo-router'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native'
+import { SafeAreaView } from 'react-native-safe-area-context'
+import { CoinGeckoAttribution } from '@/components/legal'
+import { NeonButton } from '@/components/neon-button'
+import { fetchDailyLevel } from '@/src/api/proxy'
+import { getDailyLevel, setDailyLevel } from '@/src/api/session'
+import { applyCockpitResult, type CockpitResult } from '@/src/game/cockpit'
+import { GAME_CONFIG } from '@/src/game/config'
+import {
+  cooldownRemainingMs,
+  createGame,
+  placeRobot,
+  recycleRobot,
+  robotAt,
+  setPaused,
+  setSpeed,
+  step,
+} from '@/src/game/engine'
+import { fromDailyLevel } from '@/src/game/fromDailyLevel'
+import type { DailyLevel } from '@/src/game/level-types'
+import { TRAINING_LEVEL } from '@/src/game/levels'
+import type { GameEvent, GameState, RobotType } from '@/src/game/types'
+import {
+  actionFailureText,
+  cockpitAvailable,
+  dateSeed,
+  levelLabels,
+  ROBOT_NAMES,
+  type LevelLabels,
+  type TokenLabel,
+} from '@/src/game/view'
+import { CockpitOverlay } from '@/src/render/CockpitOverlay'
+import { clearFx, drawGame, spawnFx } from '@/src/render/drawGame'
+import { haptic } from '@/src/render/haptics'
+import { cellAt, computeGridLayout, type GridLayout } from '@/src/render/layout'
+import { PictureCanvas, type PictureSink } from '@/src/render/PictureCanvas'
+import { colors, sizes } from '@/src/theme'
+
+const G = sizes.game
+const ROBOTS: RobotType[] = ['generator', 'laser', 'shield']
+const ROBOT_COLOR: Record<RobotType, string> = {
+  generator: colors.generator,
+  laser: colors.laser,
+  shield: colors.shield,
+}
+const ALIEN_FR: Record<string, string> = { rapide: 'Rapide', tank: 'Tank', volant: 'Volant' }
+
+type Mode = 'daily' | 'training'
+interface Setup {
+  mode: Mode
+  daily: DailyLevel | null
+  notice: string | null
+}
+
+/** Écran de jeu : charge le niveau du jour (ou l'Entraînement si les données sont indisponibles). */
+export default function GameScreen() {
+  const params = useLocalSearchParams<{ mode?: string; run?: string }>()
+  const wantDaily = params.mode === 'daily'
+  const [setup, setSetup] = useState<Setup | null>(null)
+
+  useEffect(() => {
+    let alive = true
+    async function load() {
+      if (!wantDaily) {
+        setSetup({ mode: 'training', daily: null, notice: null })
+        return
+      }
+      let d = getDailyLevel()
+      if (!d) {
+        const r = await fetchDailyLevel()
+        d = r.kind === 'ok' ? r.level : null
+        if (d) setDailyLevel(d)
+      }
+      if (!alive) return
+      setSetup(
+        d
+          ? { mode: 'daily', daily: d, notice: d.stale ? 'Données d’hier (CoinGecko indisponible)' : null }
+          : { mode: 'training', daily: null, notice: 'Données de marché indisponibles : Entraînement' },
+      )
+    }
+    void load()
+    return () => {
+      alive = false
+    }
+  }, [wantDaily])
+
+  if (!setup) {
+    return (
+      <SafeAreaView style={[styles.screen, styles.centered]}>
+        <ActivityIndicator color={colors.accent} />
+        <Text style={styles.dim}>Chargement du niveau du jour…</Text>
+        <CoinGeckoAttribution />
+      </SafeAreaView>
+    )
+  }
+  return <GameView key={(params.run ?? '') + setup.mode} setup={setup} />
+}
+
+interface Hud {
+  energy: number
+  score: number
+  kills: number
+  wave: number
+  totalWaves: number
+  nextWaveSec: number
+  paused: boolean
+  speed: number
+  status: GameState['status']
+  cooldown: Record<RobotType, number> // dixièmes de seconde restants
+  cockpitReady: boolean
+  bossOnField: boolean
+}
+
+function snapshot(s: GameState, cockpitUsed: boolean): Hud {
+  return {
+    energy: s.energy,
+    score: s.score,
+    kills: s.kills,
+    wave: s.wavesStarted,
+    totalWaves: s.level.waves.length,
+    nextWaveSec: Math.max(Math.ceil((s.nextWaveTick - s.tick) / GAME_CONFIG.tickRate), 0),
+    paused: s.paused,
+    speed: s.speed,
+    status: s.status,
+    cooldown: {
+      generator: Math.ceil(cooldownRemainingMs(s, 'generator') / 100),
+      laser: Math.ceil(cooldownRemainingMs(s, 'laser') / 100),
+      shield: Math.ceil(cooldownRemainingMs(s, 'shield') / 100),
+    },
+    cockpitReady: cockpitAvailable(s, cockpitUsed),
+    bossOnField: s.aliens.some((a) => a.type === 'boss'),
+  }
+}
+
+function hudKey(h: Hud): string {
+  return [
+    h.energy,
+    h.score,
+    h.wave,
+    h.wave === 0 || h.wave >= h.totalWaves ? h.nextWaveSec : 0,
+    h.paused,
+    h.speed,
+    h.status,
+    h.cooldown.generator,
+    h.cooldown.laser,
+    h.cooldown.shield,
+    h.cockpitReady,
+    h.bossOnField,
+  ].join('|')
+}
+
+function GameView({ setup }: { setup: Setup }) {
+  const router = useRouter()
+  const labels: LevelLabels = useMemo(() => levelLabels(setup.daily), [setup.daily])
+  const seed = setup.daily ? dateSeed(setup.daily.date) : 1
+  const bossText = labels.boss ? 'RUG ' + labels.boss.symbol : setup.daily?.boss ? 'RUG' : null
+
+  const [initial] = useState<GameState>(() =>
+    createGame(setup.daily ? fromDailyLevel(setup.daily) : TRAINING_LEVEL, seed),
+  )
+  const hasBoss = initial.level.boss !== null
+  const stateRef = useRef<GameState | null>(initial)
+  const layoutRef = useRef<GridLayout | null>(null)
+  const sink = useRef<PictureSink | null>(null)
+  const cockpitOpenRef = useRef(false)
+  const cockpitUsedRef = useRef(false)
+  const endedRef = useRef(false)
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([])
+
+  const [hud, setHud] = useState<Hud>(() => snapshot(initial, false))
+  const [selected, setSelected] = useState<RobotType>('generator')
+  const [toast, setToast] = useState<string | null>(setup.notice)
+  const [banner, setBanner] = useState<string | null>(null)
+  const [cockpitOpen, setCockpitOpen] = useState(false)
+
+  const later = useCallback((fn: () => void, ms: number) => {
+    timers.current.push(setTimeout(fn, ms))
+  }, [])
+
+  const showToast = useCallback(
+    (t: string) => {
+      setToast(t)
+      later(() => setToast((cur) => (cur === t ? null : cur)), G.toastMs)
+    },
+    [later],
+  )
+  const showBanner = useCallback(
+    (t: string) => {
+      setBanner(t)
+      later(() => setBanner((cur) => (cur === t ? null : cur)), G.bannerMs)
+    },
+    [later],
+  )
+
+  const openCockpit = useCallback(() => {
+    const s = stateRef.current
+    if (!s || cockpitOpenRef.current || !cockpitAvailable(s, cockpitUsedRef.current)) return
+    cockpitUsedRef.current = true
+    cockpitOpenRef.current = true
+    setCockpitOpen(true)
+  }, [])
+
+  const finish = useCallback(
+    (s: GameState) => {
+      if (endedRef.current) return
+      endedRef.current = true
+      later(() => {
+        router.replace({
+          pathname: '/results',
+          params: {
+            mode: setup.mode,
+            date: setup.daily?.date ?? '',
+            victory: s.status === 'victory' ? '1' : '0',
+            kills: String(s.kills),
+            energy: String(s.energy),
+            cockpit: String(s.cockpitPoints),
+            score: String(s.score),
+            waves: String(s.wavesStarted),
+            totalWaves: String(s.level.waves.length),
+          },
+        })
+      }, G.endDelayMs)
+    },
+    [later, router, setup.mode, setup.daily],
+  )
+
+  const handleEvents = useCallback(
+    (events: readonly GameEvent[], now: number) => {
+      for (const e of events) {
+        switch (e.type) {
+          case 'placed':
+            haptic.placed()
+            break
+          case 'recycled':
+            haptic.placed()
+            break
+          case 'killed':
+            haptic.killed()
+            spawnFx(e.x, e.lane, now, e.boss ? 'boss' : 'explosion', e.boss)
+            break
+          case 'robotDestroyed':
+            haptic.robotDestroyed()
+            spawnFx(e.col + 0.5, e.lane, now, 'danger')
+            break
+          case 'waveStart': {
+            const l = labels.waves[e.wave - 1]
+            showBanner(`Vague ${e.wave}/${e.totalWaves}${l ? ' — ' + l.symbol + ' ' + l.pct : ''}`)
+            break
+          }
+          case 'bossSpawned':
+            haptic.boss()
+            showBanner(`RUG MOTHERSHIP${labels.boss ? ' — ' + labels.boss.symbol + ' ' + labels.boss.pct : ''}`)
+            // Le Cockpit se lance automatiquement à l'arrivée du boss s'il n'a pas encore été utilisé.
+            later(openCockpit, 900)
+            break
+          case 'victory':
+            haptic.victory()
+            break
+          case 'defeat':
+            haptic.defeat()
+            break
+        }
+      }
+    },
+    [labels, showBanner, later, openCockpit],
+  )
+
+  // boucle de jeu : pas fixe dans le moteur, dt bridé à 250 ms
+  const handleEventsRef = useRef(handleEvents)
+  const finishRef = useRef(finish)
+  useEffect(() => {
+    handleEventsRef.current = handleEvents
+    finishRef.current = finish
+  }, [handleEvents, finish])
+
+  useEffect(() => {
+    let raf = 0
+    let last = -1
+    let key = ''
+    clearFx()
+    const frame = () => {
+      const now = performance.now()
+      const dt = last < 0 ? 0 : Math.min(now - last, G.maxFrameMs)
+      last = now
+      let s = stateRef.current as GameState
+      if (!cockpitOpenRef.current) {
+        if (s.status === 'playing' && !s.paused && dt > 0) {
+          const r = step(s, dt)
+          s = r.state
+          stateRef.current = s
+          if (r.events.length) handleEventsRef.current(r.events, now)
+          if (s.status !== 'playing') finishRef.current(s)
+        }
+        const l = layoutRef.current
+        const sk = sink.current
+        if (l && l.cell > 0 && sk) {
+          const cur = s
+          sk(
+            createPicture((c) => drawGame(c, cur, l, now, { bossLabel: bossText }), {
+              width: l.width,
+              height: l.height,
+            }),
+          )
+        }
+      }
+      const h = snapshot(s, cockpitUsedRef.current)
+      const k = hudKey(h)
+      if (k !== key) {
+        key = k
+        setHud(h)
+      }
+      raf = requestAnimationFrame(frame)
+    }
+    raf = requestAnimationFrame(frame)
+    const t = timers.current
+    return () => {
+      cancelAnimationFrame(raf)
+      for (const id of t) clearTimeout(id)
+    }
+  }, [bossText])
+
+  // message de démarrage (données indisponibles / périmées) : masqué après quelques secondes
+  useEffect(() => {
+    if (!setup.notice) return
+    const t = setTimeout(() => setToast((cur) => (cur === setup.notice ? null : cur)), G.bannerMs * 2)
+    return () => clearTimeout(t)
+  }, [setup.notice])
+
+  // mise en pause automatique si l'appli passe en arrière-plan
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => {
+      const s = stateRef.current
+      if (st !== 'active' && s && s.status === 'playing' && !s.paused) stateRef.current = setPaused(s, true)
+    })
+    return () => sub.remove()
+  }, [])
+
+  function onCanvasLayout(e: LayoutChangeEvent) {
+    const { width, height } = e.nativeEvent.layout
+    layoutRef.current = computeGridLayout(
+      width,
+      height,
+      GAME_CONFIG.grid.cols,
+      GAME_CONFIG.grid.lanes,
+      G.spawnMarginCells,
+    )
+  }
+
+  function onTap(x: number, y: number) {
+    const l = layoutRef.current
+    const s = stateRef.current
+    if (!l || !s) return
+    const cell = cellAt(l, x, y)
+    if (!cell) return
+    if (robotAt(s, cell.lane, cell.col)) {
+      showToast(actionFailureText('occupied'))
+      return
+    }
+    const r = placeRobot(s, selected, cell.lane, cell.col)
+    if (r.ok) {
+      stateRef.current = r.state
+      handleEvents(r.events, performance.now())
+    } else {
+      haptic.denied()
+      showToast(actionFailureText(r.reason))
+    }
+  }
+
+  function onLongPress(x: number, y: number) {
+    const l = layoutRef.current
+    const s = stateRef.current
+    if (!l || !s) return
+    const cell = cellAt(l, x, y)
+    if (!cell) return
+    const r = recycleRobot(s, cell.lane, cell.col)
+    if (r.ok) {
+      stateRef.current = r.state
+      handleEvents(r.events, performance.now())
+      const ev = r.events[0]
+      if (ev?.type === 'recycled') showToast(`Recyclé : +${ev.refund} ⚡`)
+    } else {
+      showToast(actionFailureText(r.reason))
+    }
+  }
+
+  function togglePause() {
+    const s = stateRef.current
+    if (s && s.status === 'playing') stateRef.current = setPaused(s, !s.paused)
+  }
+  function toggleSpeed() {
+    const s = stateRef.current
+    if (s) stateRef.current = setSpeed(s, s.speed === 1 ? 2 : 1)
+  }
+  function quit() {
+    router.replace('/')
+  }
+
+  const onCockpitDone = useCallback(
+    (res: CockpitResult) => {
+      const s = stateRef.current
+      if (s) stateRef.current = applyCockpitResult(s, res)
+      cockpitOpenRef.current = false
+      setCockpitOpen(false)
+      showToast(`Cockpit : +${res.points} pts · -${res.energyPenalty} ⚡`)
+    },
+    [showToast],
+  )
+
+  const waveIdx = hud.wave - 1
+  const waveLabel: TokenLabel | null = waveIdx >= 0 ? (labels.waves[waveIdx] ?? null) : null
+  const waveAlien = waveIdx >= 0 ? setup.daily?.waves[waveIdx]?.alienType : undefined
+
+  return (
+    <SafeAreaView style={styles.screen} edges={['left', 'right', 'bottom', 'top']}>
+      {/* barre du haut */}
+      <View style={styles.topBar}>
+        <NeonButton small variant="ghost" title="✕" onPress={quit} />
+        <View style={styles.waveBox}>
+          <Text style={styles.waveText} numberOfLines={1}>
+            {hud.wave === 0 ? `1re vague dans ${hud.nextWaveSec} s` : `Vague ${hud.wave}/${hud.totalWaves}`}
+            {waveLabel ? (
+              <Text
+                style={{ color: waveLabel.down ? colors.down : waveLabel.down === false ? colors.up : colors.textDim }}
+              >
+                {'  '}
+                {waveLabel.symbol} {waveLabel.pct}
+                {waveAlien ? ' · ' + (ALIEN_FR[waveAlien] ?? waveAlien) : ''}
+              </Text>
+            ) : null}
+            {hud.bossOnField ? <Text style={{ color: colors.boss }}>{'  '}BOSS</Text> : null}
+          </Text>
+          <Text style={styles.dimSmall} numberOfLines={1}>
+            {setup.mode === 'daily' ? `Niveau du jour ${setup.daily?.date ?? 'n/d'}` : 'Entraînement'} · Score{' '}
+            {hud.score} · {hud.kills} éliminés
+          </Text>
+        </View>
+        <NeonButton
+          small
+          variant="warn"
+          title="COCKPIT"
+          disabled={!hud.cockpitReady || cockpitOpen}
+          onPress={openCockpit}
+        />
+        <NeonButton small variant="ghost" title={hud.speed === 2 ? '×2' : '×1'} onPress={toggleSpeed} />
+        <NeonButton small variant="ghost" title={hud.paused ? '▶' : 'II'} onPress={togglePause} />
+      </View>
+
+      <View style={styles.body}>
+        {/* palette */}
+        <View style={styles.hud}>
+          <Text style={styles.energy}>⚡ {hud.energy}</Text>
+          {ROBOTS.map((r) => {
+            const cfg = GAME_CONFIG.robots[r]
+            const cd = hud.cooldown[r]
+            const poor = hud.energy < cfg.cost
+            const bonus = labels.robots[r]
+            const sel = selected === r
+            return (
+              <Pressable
+                key={r}
+                accessibilityRole="button"
+                accessibilityLabel={`${ROBOT_NAMES[r]}, coût ${cfg.cost}`}
+                onPress={() => setSelected(r)}
+                style={[styles.item, { borderColor: sel ? colors.selected : ROBOT_COLOR[r] }, sel && styles.itemSel]}
+              >
+                <Text style={[styles.itemName, { color: ROBOT_COLOR[r] }]}>{ROBOT_NAMES[r]}</Text>
+                <Text style={[styles.itemCost, poor && { color: colors.danger }]}>⚡ {cfg.cost}</Text>
+                {bonus ? (
+                  <Text style={styles.itemBonus} numberOfLines={1}>
+                    {bonus.symbol} {bonus.pct}
+                  </Text>
+                ) : null}
+                {cd > 0 ? (
+                  <View
+                    pointerEvents="none"
+                    style={[styles.cooldown, { height: `${Math.min((cd / (cfg.cooldownSec * 10)) * 100, 100)}%` }]}
+                  >
+                    <Text style={styles.cooldownText}>{(cd / 10).toFixed(1)}</Text>
+                  </View>
+                ) : null}
+              </Pressable>
+            )
+          })}
+          <View style={styles.hudFooter}>
+            <Text style={styles.dimSmall}>Appui long : recycler (+50 %)</Text>
+            <CoinGeckoAttribution />
+          </View>
+        </View>
+
+        {/* grille */}
+        <Pressable
+          style={styles.canvasWrap}
+          onLayout={onCanvasLayout}
+          delayLongPress={G.longPressMs}
+          onPress={(e) => onTap(e.nativeEvent.locationX, e.nativeEvent.locationY)}
+          onLongPress={(e) => onLongPress(e.nativeEvent.locationX, e.nativeEvent.locationY)}
+        >
+          <PictureCanvas sinkRef={sink} style={StyleSheet.absoluteFill} />
+          {banner ? (
+            <View pointerEvents="none" style={styles.banner}>
+              <Text style={styles.bannerText}>{banner}</Text>
+            </View>
+          ) : null}
+          {toast ? (
+            <View pointerEvents="none" style={styles.toast}>
+              <Text style={styles.toastText}>{toast}</Text>
+            </View>
+          ) : null}
+          {hud.status !== 'playing' ? (
+            <View pointerEvents="none" style={styles.overlay}>
+              <Text style={[styles.bigText, { color: hud.status === 'victory' ? colors.accent : colors.danger }]}>
+                {hud.status === 'victory' ? 'VICTOIRE' : 'LES ALIENS ONT PERCÉ'}
+              </Text>
+            </View>
+          ) : null}
+        </Pressable>
+      </View>
+
+      {hud.paused && hud.status === 'playing' && !cockpitOpen ? (
+        <View style={styles.overlay}>
+          <Text style={styles.bigText}>PAUSE</Text>
+          <View style={styles.row}>
+            <NeonButton title="Reprendre" onPress={togglePause} />
+            <NeonButton title="Quitter" variant="ghost" onPress={quit} />
+          </View>
+          <CoinGeckoAttribution />
+        </View>
+      ) : null}
+
+      {cockpitOpen ? (
+        <CockpitOverlay
+          seed={seed ^ 0x9e3779b9}
+          waves={hud.totalWaves}
+          boss={hasBoss}
+          bossLabel={labels.boss?.symbol ?? null}
+          onDone={onCockpitDone}
+        />
+      ) : null}
+    </SafeAreaView>
+  )
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.bg },
+  centered: { alignItems: 'center', justifyContent: 'center', gap: sizes.gap },
+  dim: { color: colors.textDim, fontSize: sizes.font.sm },
+  dimSmall: { color: colors.textDim, fontSize: sizes.font.xs },
+  topBar: {
+    height: G.topBarHeight,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: sizes.gap,
+    paddingHorizontal: sizes.pad,
+  },
+  waveBox: { flex: 1 },
+  waveText: { color: colors.text, fontSize: sizes.font.md, fontWeight: '700' },
+  body: { flex: 1, flexDirection: 'row' },
+  hud: { width: G.hudWidth, paddingHorizontal: sizes.gap, gap: sizes.gap / 2 },
+  energy: { color: colors.generator, fontSize: sizes.font.lg, fontWeight: '800' },
+  item: {
+    height: G.paletteItemHeight,
+    borderWidth: 1,
+    borderRadius: sizes.radius,
+    backgroundColor: colors.panel,
+    paddingHorizontal: sizes.gap,
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  itemSel: { borderWidth: 2 },
+  itemName: { fontSize: sizes.font.sm, fontWeight: '800' },
+  itemCost: { color: colors.text, fontSize: sizes.font.xs },
+  itemBonus: { color: colors.up, fontSize: sizes.font.xs },
+  cooldown: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: colors.cooldownMask,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cooldownText: { color: colors.text, fontSize: sizes.font.sm, fontWeight: '700' },
+  hudFooter: { marginTop: 'auto', gap: sizes.gap / 2, paddingBottom: sizes.gap / 2 },
+  canvasWrap: { flex: 1 },
+  banner: { position: 'absolute', top: sizes.gap, left: 0, right: 0, alignItems: 'center' },
+  bannerText: {
+    color: colors.warn,
+    fontSize: sizes.font.lg,
+    fontWeight: '900',
+    letterSpacing: 1,
+    backgroundColor: colors.overlay,
+    paddingHorizontal: sizes.pad,
+    paddingVertical: sizes.gap / 2,
+    borderRadius: sizes.radius,
+  },
+  toast: { position: 'absolute', bottom: sizes.gap, left: 0, right: 0, alignItems: 'center' },
+  toastText: {
+    color: colors.text,
+    fontSize: sizes.font.sm,
+    backgroundColor: colors.overlay,
+    paddingHorizontal: sizes.pad,
+    paddingVertical: sizes.gap / 2,
+    borderRadius: sizes.radius,
+  },
+  overlay: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: colors.overlay,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: sizes.pad,
+  },
+  bigText: { color: colors.text, fontSize: sizes.font.xxl, fontWeight: '900', letterSpacing: 3 },
+  row: { flexDirection: 'row', gap: sizes.gap },
+})
