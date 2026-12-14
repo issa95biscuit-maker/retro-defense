@@ -44,3 +44,12 @@ Avant le build, pose `EXPO_PUBLIC_PROXY_URL` (URL du proxy Vercel, sans clé) da
 ## À noter pendant le test
 
 - Modèle du téléphone, version Android, FPS ressenti, tout plantage (capture d'écran + étape).
+
+## Score signé, classement, réglages (J4)
+
+- [ ] Résultats d'un niveau du jour : « Connecter le wallet pour envoyer » si aucun wallet, sinon « Signer et envoyer mon score ».
+- [ ] Le wallet affiche le message « RETRO Defense | date:… | score:… | wallet:… | nonce:… » (aucune transaction) ; après accord : « nouveau meilleur score du jour » (ou « reste N »).
+- [ ] Refuser la signature : « Signature annulée ou refusée par le wallet. » Mode avion : « Réseau ou classement injoignable (n/d) ».
+- [ ] Classement : ma ligne est surlignée « (vous) », adresses raccourcies (4…4).
+- [ ] Partager : le texte contient le score, la date, le token du jour et « Data by CoinGecko ».
+- [ ] Réglages : couper les vibrations (plus aucune vibration en jeu, réglage conservé après redémarrage), wallet affiché / déconnexion, version, mentions.
