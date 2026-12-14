@@ -1,0 +1,153 @@
+import { describe, expect, it } from '@jest/globals'
+import { addAlien, computeScore, createGame, placeRobot, stepTicks } from './engine'
+import { GAME_CONFIG } from './config'
+import { TRAINING_LEVEL } from './levels'
+import type { DailyLevel, TokenInfo } from './level-types'
+import {
+  actionFailureText,
+  cockpitAvailable,
+  dateSeed,
+  EMPTY_LABELS,
+  laserTarget,
+  levelLabels,
+  scoreBreakdown,
+  tokenLabel,
+} from './view'
+import { QUIET, EMPTY_LEVEL } from './test-helpers'
+
+const tok = (symbol: string, change24h: number | null): TokenInfo => ({
+  id: symbol.toLowerCase(),
+  symbol,
+  name: symbol,
+  image: null,
+  change24h,
+  volume24h: null,
+  marketCap: null,
+  categoryRank: 1,
+})
+
+const daily: DailyLevel = {
+  available: true,
+  stale: false,
+  date: '2026-12-15',
+  dataTimestamp: null,
+  generatedAt: '2026-12-15T00:00:00Z',
+  sol: { change24h: -3, price: null },
+  bearMarket: true,
+  waveIntervalS: 22.5,
+  waves: [
+    { index: 0, token: tok('bonk', -25.5), alienType: 'volant', hp: 200, count: 5 },
+    { index: 1, token: tok('JUP', null), alienType: 'tank', hp: 400, count: 4 },
+  ],
+  robotBuffs: [
+    { robot: 'generateur', token: tok('RAY', 12.345), bonusPct: 12.345 },
+    { robot: 'bouclier', token: tok('ORCA', 3), bonusPct: 3 },
+  ],
+  boss: { token: tok('bonk', -25.5), hp: 4000 },
+  attribution: { text: 'Data by CoinGecko', url: 'https://www.coingecko.com' },
+  disclaimer: '',
+}
+
+describe('tokenLabel / levelLabels', () => {
+  it('formats symbol and pct, n/d when unknown (never 0)', () => {
+    expect(tokenLabel(tok('bonk', -25.5))).toEqual({ symbol: 'BONK', pct: '-25.50 %', down: true })
+    expect(tokenLabel(tok('jup', null))).toEqual({ symbol: 'JUP', pct: 'n/d', down: null })
+    expect(tokenLabel(tok('', 2))?.symbol).toBe('n/d')
+    expect(tokenLabel(null)).toBeNull()
+  })
+  it('maps waves, robot buffs and boss', () => {
+    const l = levelLabels(daily)
+    expect(l.waves.map((w) => w?.symbol)).toEqual(['BONK', 'JUP'])
+    expect(l.waves[1]?.pct).toBe('n/d')
+    expect(l.robots.generator).toEqual({ symbol: 'RAY', pct: '+12.35 %', down: false })
+    expect(l.robots.laser).toBeNull()
+    expect(l.robots.shield?.symbol).toBe('ORCA')
+    expect(l.boss?.symbol).toBe('BONK')
+  })
+  it('training => empty labels', () => {
+    expect(levelLabels(null)).toBe(EMPTY_LABELS)
+  })
+})
+
+describe('dateSeed', () => {
+  it('is deterministic uint32 and differs by date', () => {
+    const a = dateSeed('2026-12-15')
+    expect(a).toBe(dateSeed('2026-12-15'))
+    expect(a).not.toBe(dateSeed('2026-12-16'))
+    expect(Number.isInteger(a) && a >= 0 && a < 2 ** 32).toBe(true)
+    expect(dateSeed(null)).toBe(dateSeed('training'))
+  })
+})
+
+describe('scoreBreakdown', () => {
+  it('kills x10 + energy + 500 victory + cockpit', () => {
+    expect(scoreBreakdown({ kills: 12, energy: 75, victory: true, cockpitPoints: 240 })).toEqual({
+      kills: 12,
+      killPoints: 120,
+      energy: 75,
+      victory: true,
+      victoryPoints: 500,
+      cockpitPoints: 240,
+      total: 935,
+    })
+    expect(scoreBreakdown({ kills: 3, energy: 10, victory: false, cockpitPoints: 0 }).total).toBe(40)
+  })
+  it('ignores NaN / negative', () => {
+    expect(scoreBreakdown({ kills: NaN, energy: -5, victory: false, cockpitPoints: Infinity }).total).toBe(0)
+  })
+  it('matches computeScore of the engine', () => {
+    let s = createGame(TRAINING_LEVEL, 3)
+    s = stepTicks(s, 60 * 30).state
+    const b = scoreBreakdown({
+      kills: s.kills,
+      energy: s.energy,
+      victory: s.status === 'victory',
+      cockpitPoints: s.cockpitPoints,
+    })
+    expect(b.total).toBe(computeScore(s))
+  })
+})
+
+describe('laserTarget', () => {
+  it('targets the nearest alien ahead, same lane, on grid', () => {
+    let s = createGame(EMPTY_LEVEL, 1, QUIET)
+    s = { ...s, energy: 1000 }
+    s = placeRobot(s, 'laser', 2, 1, QUIET).state
+    s = addAlien(s, { type: 'fast', lane: 2, x: 6 }, QUIET)
+    s = addAlien(s, { type: 'fast', lane: 2, x: 4 }, QUIET)
+    s = addAlien(s, { type: 'fast', lane: 2, x: 0.5 }, QUIET) // behind the laser
+    s = addAlien(s, { type: 'fast', lane: 1, x: 3 }, QUIET) // other lane
+    s = addAlien(s, { type: 'fast', lane: 2, x: 9.5 }, QUIET) // off grid
+    const laser = s.robots[0]
+    expect(laserTarget(s, laser, QUIET)?.x).toBe(4)
+  })
+  it('null for non-laser robots or no target', () => {
+    let s = createGame(EMPTY_LEVEL, 1, QUIET)
+    s = placeRobot(s, 'generator', 0, 0, QUIET).state
+    expect(laserTarget(s, s.robots[0], QUIET)).toBeNull()
+  })
+})
+
+describe('cockpitAvailable', () => {
+  it('unlocks at wave 2, once, while playing', () => {
+    let s = createGame(TRAINING_LEVEL, 1)
+    expect(cockpitAvailable(s, false)).toBe(false)
+    const ticksToWave2 = Math.round((GAME_CONFIG.waves.firstWaveDelaySec + 25) * 60)
+    s = stepTicks(s, ticksToWave2).state
+    expect(s.wavesStarted).toBeGreaterThanOrEqual(2)
+    expect(cockpitAvailable(s, false)).toBe(s.status === 'playing')
+    expect(cockpitAvailable(s, true)).toBe(false)
+  })
+  it('unlocks when the boss is on the field', () => {
+    let s = createGame(EMPTY_LEVEL, 1, QUIET)
+    s = addAlien(s, { type: 'boss', lane: 2 }, QUIET)
+    expect(cockpitAvailable(s, false)).toBe(true)
+  })
+})
+
+describe('actionFailureText', () => {
+  it('has a French message for each reason', () => {
+    expect(actionFailureText('energy')).toBe('Énergie insuffisante')
+    expect(actionFailureText(null)).toBe('Action impossible')
+  })
+})
