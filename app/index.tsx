@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { useRouter } from 'expo-router'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
 import { colors, sizes } from '@/src/theme'
-import { fetchDailyLevel, PROXY_URL } from '@/src/api/proxy'
+import { fetchDailyLevel, fmtPct, PROXY_URL } from '@/src/api/proxy'
+import { setDailyLevel } from '@/src/api/session'
+import { levelLabels } from '@/src/game/view'
+import { CoinGeckoAttribution, Disclaimer } from '@/components/legal'
 import type { LevelResult } from '@/src/game/level-types'
 import { AppConfig } from '@/constants/app-config'
 import { formatError } from '@/utils/format-error'
@@ -27,17 +31,25 @@ export default function HomeScreen() {
   const { account, connect, disconnect, signIn } = useMobileWallet()
   const [level, setLevel] = useState<LevelResult | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
+  const router = useRouter()
 
   useEffect(() => {
     let alive = true
-    void fetchDailyLevel().then((r) => alive && setLevel(r))
+    void fetchDailyLevel().then((r) => {
+      if (!alive) return
+      setDailyLevel(r.kind === 'ok' ? r.level : null)
+      setLevel(r)
+    })
     return () => {
       alive = false
     }
   }, [])
   const reload = useCallback(() => {
     setLevel(null)
-    void fetchDailyLevel().then(setLevel)
+    void fetchDailyLevel().then((r) => {
+      setDailyLevel(r.kind === 'ok' ? r.level : null)
+      setLevel(r)
+    })
   }, [])
 
   async function onConnect() {
@@ -60,6 +72,7 @@ export default function HomeScreen() {
   }
 
   const ok = level?.kind === 'ok' ? level.level : null
+  const labels = levelLabels(ok)
 
   return (
     <SafeAreaView style={styles.screen}>
@@ -72,10 +85,17 @@ export default function HomeScreen() {
             onPress={() => void onConnect()}
           />
           {msg ? <Text style={styles.dim}>{msg}</Text> : null}
-          <Btn title="Jouer au niveau du jour" disabled={!ok} />
-          <Btn title="Entraînement" />
-          <Btn title="Classement" disabled />
-          <Btn title="Réglages" disabled />
+          <Btn
+            title="Jouer au niveau du jour"
+            disabled={!ok}
+            onPress={() => router.push({ pathname: '/game', params: { mode: 'daily', run: String(Date.now()) } })}
+          />
+          <Btn
+            title="Entraînement"
+            onPress={() => router.push({ pathname: '/game', params: { mode: 'training', run: String(Date.now()) } })}
+          />
+          <Btn title="Classement" onPress={() => router.push('/leaderboard')} />
+          <Disclaimer />
         </View>
 
         <View style={[styles.col, styles.panel]}>
@@ -89,6 +109,26 @@ export default function HomeScreen() {
                 Vagues : {ok.waves.length} · Boss : {ok.boss ? `Rug Mothership (${ok.boss.token.symbol})` : 'non'}
               </Text>
               <Text style={styles.txt}>Données : {ok.dataTimestamp ?? 'n/d'}</Text>
+              {ok.waves.map((w, i) => {
+                const l = labels.waves[i]
+                return (
+                  <Text key={i} style={styles.small}>
+                    Vague {i + 1} :{' '}
+                    <Text style={{ color: l?.down ? colors.down : l?.down === false ? colors.up : colors.textDim }}>
+                      {l ? l.symbol + ' ' + l.pct : 'n/d'}
+                    </Text>{' '}
+                    → {w.count} × {w.alienType}
+                  </Text>
+                )
+              })}
+              {ok.robotBuffs.map((b) => (
+                <Text key={b.robot} style={styles.small}>
+                  Bonus {b.robot} :{' '}
+                  <Text style={{ color: colors.up }}>
+                    {(b.token?.symbol ?? 'n/d').toUpperCase()} {fmtPct(b.token?.change24h)}
+                  </Text>
+                </Text>
+              ))}
               {ok.stale ? <Text style={{ color: colors.warn }}>Données d’hier (CoinGecko indisponible)</Text> : null}
             </>
           ) : (
@@ -99,9 +139,7 @@ export default function HomeScreen() {
               <Btn title="Réessayer" onPress={reload} />
             </>
           )}
-          <Pressable onPress={() => void Linking.openURL('https://www.coingecko.com')}>
-            <Text style={styles.attr}>Data by CoinGecko</Text>
-          </Pressable>
+          <CoinGeckoAttribution style={styles.attr} />
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -123,6 +161,7 @@ const styles = StyleSheet.create({
   h2: { color: colors.text, fontSize: sizes.font.lg, fontWeight: '700' },
   txt: { color: colors.text, fontSize: sizes.font.md },
   dim: { color: colors.textDim, fontSize: sizes.font.sm },
+  small: { color: colors.text, fontSize: sizes.font.sm },
   attr: { color: colors.accent, fontSize: sizes.font.sm, textDecorationLine: 'underline', marginTop: sizes.gap },
   btn: {
     height: sizes.buttonHeight,

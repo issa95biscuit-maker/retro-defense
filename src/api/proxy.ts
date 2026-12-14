@@ -29,4 +29,35 @@ export async function fetchDailyLevel(): Promise<LevelResult> {
   }
 }
 
+export interface LeaderboardRow {
+  rank: number
+  wallet: string
+  score: number
+}
+export type LeaderboardResult = { kind: 'ok'; date: string; top: LeaderboardRow[] } | { kind: 'unavailable' }
+
+/** Top 50 du jour (GET /api/leaderboard?date=). Ne lève jamais. */
+export async function fetchLeaderboard(date: string): Promise<LeaderboardResult> {
+  try {
+    const body = (await getJson('/api/leaderboard?date=' + encodeURIComponent(date))) as {
+      date?: unknown
+      top?: unknown
+    }
+    if (!body || !Array.isArray(body.top)) return { kind: 'unavailable' }
+    const top: LeaderboardRow[] = []
+    for (const r of body.top as Partial<LeaderboardRow>[]) {
+      if (typeof r?.wallet !== 'string' || typeof r?.score !== 'number' || !Number.isFinite(r.score)) continue
+      top.push({ rank: typeof r.rank === 'number' ? r.rank : top.length + 1, wallet: r.wallet, score: r.score })
+    }
+    return { kind: 'ok', date: typeof body.date === 'string' ? body.date : date, top }
+  } catch {
+    return { kind: 'unavailable' }
+  }
+}
+
+/** Date du jour UTC (AAAA-MM-JJ), comme le proxy. */
+export function utcToday(): string {
+  return new Date().toISOString().slice(0, 10)
+}
+
 export { fmtPct, fmtUsd } from '@/src/game/format'
