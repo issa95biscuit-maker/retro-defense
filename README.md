@@ -99,6 +99,7 @@ Appli Android (Expo SDK 58, React Native, Skia)          Proxy Vercel « retro-d
 ## API du proxy
 
 - `GET /api/daily-level` — niveau du jour (cache Redis `rd:level:AAAA-MM-JJ`, repli `stale: true`, sinon `{ available: false }`).
+- `GET /api/health` — état du proxy (version, source CoinGecko, Redis oui/non), sans secret.
 - `GET /api/markets` — liste allégée des marchés (cache 60 s).
 - `GET /api/leaderboard?date=AAAA-MM-JJ` — top 50 du jour (sans stockage Redis configuré : `{ available: false, top: [] }`).
 - `POST /api/score` — voir « Score signé ». Limite de 30 requêtes/min par IP sur toutes les routes.
@@ -149,11 +150,11 @@ Checklist de test sur téléphone : [`TESTING.md`](TESTING.md). Script de la vid
 `src/game/simulate.ts` joue le niveau sans interface avec un joueur scripté ou sans défense (`npm run simulate`). `src/game/balance.test.ts` vérifie que le niveau réel du 14/12/2026 et l’Entraînement sont gagnables par un joueur correct mais perdus sans défense, et qu’un jour de krach synthétique (pire baisse -25 %, boss) reste gagnable. Pour garder les jours de krach jouables, `HP_MULT_CAP` est passé de 3 à 2 et `MAX_COUNT` de 12 à 10.
 
 ### Robustesse du proxy (back-end)
-- **Nouveau : \`GET /api/health\`** — version, commit court, source CoinGecko (\`pro\`/\`public\`), Redis oui/non, environnement et région Vercel. Aucun secret.
-- **CoinGecko** : jusqu'à 2 nouvelles tentatives (attente 400 ms puis 1,2 s, \`Retry-After\` court respecté) sur 429, 5xx et erreurs réseau, délai de 4 s par tentative et budget total de 8 s. Si CoinGecko échoue : dernier niveau connu avec \`stale:true\`, sinon \`{available:false}\`. Un niveau sans aucune vague n'est jamais figé ni mis en cache. Les valeurs absentes restent \`null\` (« n/d »), jamais 0.
-- **\`POST /api/score\`** : limite stricte de 8 requêtes/min/IP, corps limité à 2 Ko (413), type de contenu JSON ou texte (415), date du message = jour UTC (la veille reste acceptée 10 min après minuit UTC), score borné par le niveau du jour. Réglages dans \`proxy/lib/balance.ts\`.
-- **Limites de débit** : Redis si configuré, sinon limiteur mémoire souple par instance (aussi en repli si Redis est en erreur). Réponse 429 avec \`Retry-After\`.
-- **Erreurs JSON cohérentes** : \`{ "ok": false, "error": "code" }\`. En-têtes de sécurité sur toutes les réponses. \`OPTIONS\` répond 204 ; CORS uniquement si \`ALLOWED_ORIGIN\` est défini.
+- **Nouveau : `GET /api/health`** — version, commit court, source CoinGecko (`pro`/`public`), Redis oui/non, environnement et région Vercel. Aucun secret.
+- **CoinGecko** : jusqu'à 2 nouvelles tentatives (attente 400 ms puis 1,2 s, `Retry-After` court respecté) sur 429, 5xx et erreurs réseau, délai de 4 s par tentative et budget total de 8 s. Si CoinGecko échoue : dernier niveau connu avec `stale:true`, sinon `{available:false}`. Un niveau sans aucune vague n'est jamais figé ni mis en cache. Les valeurs absentes restent `null` (« n/d »), jamais 0.
+- **`POST /api/score`** : limite stricte de 8 requêtes/min/IP, corps limité à 2 Ko (413), type de contenu JSON ou texte (415), date du message = jour UTC (la veille reste acceptée 10 min après minuit UTC), score borné par le niveau du jour. Réglages dans `proxy/lib/balance.ts`.
+- **Limites de débit** : Redis si configuré, sinon limiteur mémoire souple par instance (aussi en repli si Redis est en erreur). Réponse 429 avec `Retry-After`.
+- **Erreurs JSON cohérentes** : `{ "ok": false, "error": "code" }`. En-têtes de sécurité sur toutes les réponses. `OPTIONS` répond 204 ; CORS uniquement si `ALLOWED_ORIGIN` est défini.
 - **Logs structurés** (une ligne JSON) sans donnée personnelle : pas de signature, de message signé, de nonce, de clé ni d'IP ; un wallet n'apparaît que par ses 4 premiers caractères.
 
 ## Workflow Git
