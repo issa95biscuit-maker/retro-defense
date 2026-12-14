@@ -100,7 +100,7 @@ Appli Android (Expo SDK 58, React Native, Skia)          Proxy Vercel « retro-d
 
 - `GET /api/daily-level` — niveau du jour (cache Redis `rd:level:AAAA-MM-JJ`, repli `stale: true`, sinon `{ available: false }`).
 - `GET /api/markets` — liste allégée des marchés (cache 60 s).
-- `GET /api/leaderboard?date=AAAA-MM-JJ` — top 50 du jour.
+- `GET /api/leaderboard?date=AAAA-MM-JJ` — top 50 du jour (sans stockage Redis configuré : `{ available: false, top: [] }`).
 - `POST /api/score` — voir « Score signé ». Limite de 30 requêtes/min par IP sur toutes les routes.
 
 ## Lancer et tester
@@ -109,20 +109,21 @@ Appli Android (Expo SDK 58, React Native, Skia)          Proxy Vercel « retro-d
 # Appli
 cp .env.example .env              # EXPO_PUBLIC_PROXY_URL
 npm install
-npm test                          # Jest (moteur, cockpit, helpers, message signé, envoi du score)
+npm test                          # Jest : 10 suites, 134 tests (moteur, cockpit, équilibrage, helpers, message signé, envoi du score)
 npx tsc --noEmit && npm run lint:check
 npm run render:docs              # régénère les images de docs/images (rendu hors appareil)
 npm run android                   # build de dev sur appareil / émulateur (Fake Wallet ou Seed Vault)
+npm run simulate                  # simulation d’équilibrage (joueur scripté / sans défense)
 
 # APK de test (profil "preview" d'eas.json → APK installable)
 eas build -p android --profile preview --local
 
 # Proxy
-cd proxy && npm install && npm test
+cd proxy && npm install && npm test   # Jest : 9 suites, 73 tests
 npm run level:sample              # affiche un niveau d'exemple (données de test)
 ```
 
-Checklist de test sur téléphone : [`TESTING.md`](TESTING.md). Script de la vidéo de démo : [`docs/VIDEO_SCRIPT.md`](docs/VIDEO_SCRIPT.md).
+Checklist de test sur téléphone : [`TESTING.md`](TESTING.md). Script de la vidéo de démo : [`docs/VIDEO_SCRIPT.md`](docs/VIDEO_SCRIPT.md). **Livraison (checklist pour Ry) : [`docs/LIVRAISON.md`](docs/LIVRAISON.md).**
 
 ## Variables d'environnement (noms seulement)
 
@@ -142,6 +143,10 @@ Checklist de test sur téléphone : [`TESTING.md`](TESTING.md). Script de la vid
 - Proxy : limite de débit par IP (Upstash Ratelimit), erreurs génériques sans détail interne, taille de corps limitée, nonce à usage unique,
   date du jour imposée, score borné par le niveau du jour, quota quotidien par wallet. Pas d'en-tête CORS par défaut.
 - Données : une valeur manquante reste « n/d », jamais 0. Mention « Data by CoinGecko » sur chaque écran.
+
+## Équilibrage
+
+`src/game/simulate.ts` joue le niveau sans interface avec un joueur scripté ou sans défense (`npm run simulate`). `src/game/balance.test.ts` vérifie que le niveau réel du 14/12/2026 et l’Entraînement sont gagnables par un joueur correct mais perdus sans défense, et qu’un jour de krach synthétique (pire baisse -25 %, boss) reste gagnable. Pour garder les jours de krach jouables, `HP_MULT_CAP` est passé de 3 à 2 et `MAX_COUNT` de 12 à 10.
 
 ## Workflow Git
 
