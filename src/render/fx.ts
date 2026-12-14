@@ -18,22 +18,32 @@ export interface Particle {
   y: number
   vx: number
   vy: number
+  /** Vitesse verticale initiale (cases/s) : les débris sautent puis retombent sur le sol et rebondissent. */
+  vh: number
   start: number
   life: number
   color: ColorKey
   radius: number
 }
+const DEBRIS_START_H = 0.25 // cases au-dessus du sol
+const DEBRIS_BOUNCE = 0.35
 export const particles: Particle[] = Array.from({ length: F.particlePool }, () => ({
   active: false,
   x: 0,
   y: 0,
   vx: 0,
   vy: 0,
+  vh: 0,
   start: 0,
   life: 0,
   color: 'explosion',
   radius: 0,
 }))
+let particleFactor = 1
+/** Qualité Basse : moins de débris. */
+export function setFxQuality(q: 'high' | 'low'): void {
+  particleFactor = q === 'low' ? sizes.game.view.lowParticleFactor : 1
+}
 let particleCursor = 0
 
 export function spawnParticles(
@@ -44,7 +54,8 @@ export function spawnParticles(
   now: number,
   speed: number = F.particleSpeed,
 ): void {
-  for (let i = 0; i < count; i++) {
+  const n = Math.max(Math.round(count * particleFactor), count > 0 ? 1 : 0)
+  for (let i = 0; i < n; i++) {
     const p = particles[particleCursor]
     particleCursor = (particleCursor + 1) % particles.length // recycle le plus ancien
     const a = Math.random() * Math.PI * 2
@@ -52,8 +63,9 @@ export function spawnParticles(
     p.active = true
     p.x = x
     p.y = y
-    p.vx = Math.cos(a) * v
-    p.vy = Math.sin(a) * v - speed * 0.35
+    p.vx = Math.cos(a) * v * 0.7
+    p.vy = Math.sin(a) * v * 0.4 // profondeur : moins de déplacement vers le fond / l'avant
+    p.vh = speed * (0.7 + Math.random() * 0.9)
     p.start = now
     p.life = F.particleLifeMs * (0.7 + Math.random() * 0.6)
     p.color = color
@@ -62,7 +74,7 @@ export function spawnParticles(
 }
 
 /** Position d'une particule à l'instant now, ou false si elle est éteinte (la désactive). */
-export function particleAt(p: Particle, now: number, out: { x: number; y: number; alpha: number }): boolean {
+export function particleAt(p: Particle, now: number, out: { x: number; y: number; h: number; alpha: number }): boolean {
   if (!p.active) return false
   const ms = now - p.start
   if (ms < 0 || ms >= p.life) {
@@ -70,8 +82,24 @@ export function particleAt(p: Particle, now: number, out: { x: number; y: number
     return false
   }
   const t = ms / 1000
-  out.x = p.x + p.vx * t
-  out.y = p.y + p.vy * t + 0.5 * F.particleGravity * t * t
+  // pseudo-gravité avec un rebond (forme fermée : aucun état par image)
+  const g = F.particleGravity * 1.4
+  const h0 = DEBRIS_START_H
+  const t1 = (p.vh + Math.sqrt(p.vh * p.vh + 2 * g * h0)) / g
+  let h: number
+  let slide: number
+  if (t < t1) {
+    h = h0 + p.vh * t - 0.5 * g * t * t
+    slide = t
+  } else {
+    const v2 = -(p.vh - g * t1) * DEBRIS_BOUNCE
+    const u = t - t1
+    h = Math.max(v2 * u - 0.5 * g * u * u, 0)
+    slide = t1 + u * 0.3 // frottement au sol
+  }
+  out.x = p.x + p.vx * slide
+  out.y = p.y + p.vy * slide
+  out.h = h
   out.alpha = 1 - ms / p.life
   return true
 }

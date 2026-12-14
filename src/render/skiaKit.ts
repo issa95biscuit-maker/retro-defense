@@ -1,14 +1,17 @@
 import {
+  BlurStyle,
   PaintStyle,
   Skia,
   StrokeCap,
+  TileMode,
   matchFont,
   type SkColor,
   type SkFont,
   type SkPaint,
   type SkPath,
+  type SkShader,
 } from '@shopify/react-native-skia'
-import { colors } from '@/src/theme'
+import { colors, sizes } from '@/src/theme'
 
 /**
  * Objets Skia créés UNE seule fois (peintures, couleurs, formes unitaires) pour ne rien allouer
@@ -31,6 +34,8 @@ export interface Paints {
   fill: SkPaint
   stroke: SkPaint
   line: SkPaint
+  /** Trait flouté (halo néon des lasers, qualité Haute). */
+  glow: SkPaint
 }
 let paints: Paints | null = null
 export function getPaints(): Paints {
@@ -46,7 +51,12 @@ export function getPaints(): Paints {
   line.setAntiAlias(true)
   line.setStyle(PaintStyle.Stroke)
   line.setStrokeCap(StrokeCap.Round)
-  paints = { fill, stroke, line }
+  const glow = Skia.Paint()
+  glow.setAntiAlias(true)
+  glow.setStyle(PaintStyle.Stroke)
+  glow.setStrokeCap(StrokeCap.Round)
+  glow.setMaskFilter(Skia.MaskFilter.MakeBlur(BlurStyle.Normal, sizes.game.view.glowSigma, true))
+  paints = { fill, stroke, line, glow }
   return paints
 }
 
@@ -294,4 +304,64 @@ export function fillShape(
 /** Pour les tests visuels ou un changement de thème à chaud. */
 export function resetSkiaKit(): void {
   colorCache = {}
+}
+
+let lightShader: SkShader | null = null
+/** Dégradé de la lumière principale (haut gauche -> bas droite) dans l'espace unité des formes. */
+export function getLightShader(): SkShader {
+  if (lightShader) return lightShader
+  const a = sizes.game.view.lightAlpha
+  lightShader = Skia.Shader.MakeLinearGradient(
+    Skia.Point(-0.45, -0.45),
+    Skia.Point(0.35, 0.35),
+    [Skia.Color('rgba(255,255,255,' + a + ')'), Skia.Color('rgba(255,255,255,0)')],
+    null,
+    TileMode.Clamp,
+  )
+  return lightShader
+}
+
+/**
+ * Volume néon : faces latérales extrudées à l'opposé de la lumière (haut gauche), face avant sombre teintée,
+ * dégradé de lumière, contour néon (rim light) et reflet spéculaire. layers = 1 en qualité Basse.
+ */
+export function drawVolume(
+  canvas: import('@shopify/react-native-skia').SkCanvas,
+  path: SkPath,
+  x: number,
+  y: number,
+  scale: number,
+  color: ColorKey,
+  strokePx: number,
+  layers: number,
+  hi: boolean,
+  squashY = 1,
+): void {
+  if (!(scale > 0)) return
+  const V = sizes.game.view
+  const p = getPaints()
+  canvas.save()
+  canvas.translate(x, y)
+  canvas.scale(scale, scale * squashY)
+  const ex = V.extrudeX / sizes.game.robotScale
+  const ey = V.extrudeY / sizes.game.robotScale
+  for (let i = layers; i >= 1; i--) {
+    const f = i / layers
+    canvas.translate(ex * f, ey * f)
+    canvas.drawPath(path, setPaint(p.fill, color, 0.9))
+    canvas.drawPath(path, setPaint(p.fill, 'sideShade', V.sideAlpha + 0.1 * f))
+    canvas.translate(-ex * f, -ey * f)
+  }
+  canvas.drawPath(path, setPaint(p.fill, 'robotBody', 1))
+  canvas.drawPath(path, setPaint(p.fill, color, sizes.game.fillAlpha))
+  if (hi) {
+    p.fill.setShader(getLightShader())
+    p.fill.setAlphaf(1)
+    canvas.drawPath(path, p.fill)
+    p.fill.setShader(null)
+  }
+  p.stroke.setStrokeWidth(strokePx / scale)
+  canvas.drawPath(path, setPaint(p.stroke, color, 1))
+  if (hi) canvas.drawCircle(-0.16, -0.18, V.specularRadius, setPaint(p.fill, 'specular', V.specularAlpha))
+  canvas.restore()
 }

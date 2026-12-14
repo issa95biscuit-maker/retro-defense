@@ -12,7 +12,7 @@ import { levelLabels, ROBOT_NAMES, dateSeed } from '../../src/game/view'
 import { drawCockpit } from '../../src/render/drawCockpit'
 import { drawGame } from '../../src/render/drawGame'
 import { registerKill, resetFx } from '../../src/render/fx'
-import { computeGridLayout } from '../../src/render/layout'
+import { computeBoardView } from '../../src/render/projection'
 import { colors, sizes } from '../../src/theme'
 import { initSkia, Skia, PaintStyle, matchFont } from './skia-shim'
 
@@ -106,7 +106,7 @@ function gameFrame(name: string, daily: DailyLevel, strat: 'good' | 'basic', sec
   const ah = H - G.topBarHeight
   c.save()
   c.translate(G.hudWidth, G.topBarHeight)
-  const layout = computeGridLayout(aw, ah, GAME_CONFIG.grid.cols, GAME_CONFIG.grid.lanes, G.spawnMarginCells)
+  const layout = computeBoardView(aw, ah, GAME_CONFIG.grid.cols, GAME_CONFIG.grid.lanes, G.spawnMarginCells, G.view)
   resetFx()
   // 1re passe (hors image) avec des PV pleins : le suivi voit ensuite une perte de PV => éclair blanc visible
   const full = {

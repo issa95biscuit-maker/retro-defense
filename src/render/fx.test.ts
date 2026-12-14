@@ -11,6 +11,7 @@ import {
   registerKill,
   resetFx,
   rings,
+  setFxQuality,
   shakeOffset,
   spawnParticles,
   spawnPopup,
@@ -30,7 +31,7 @@ describe('particules', () => {
     const n = particles.length
     spawnParticles(3, 2, 10, 'explosion', 1000)
     expect(particles.filter((p) => p.active)).toHaveLength(10)
-    const out = { x: 0, y: 0, alpha: 0 }
+    const out = { x: 0, y: 0, h: 0, alpha: 0 }
     expect(particleAt(particles[0], 1100, out)).toBe(true)
     expect(out.alpha).toBeGreaterThan(0)
     expect(out.alpha).toBeLessThanOrEqual(1)
@@ -39,6 +40,30 @@ describe('particules', () => {
     spawnParticles(0, 0, n * 3, 'accent', 5000) // dépasse le pool : recyclage
     expect(particles).toHaveLength(n)
     expect(particles.every((p) => p.active)).toBe(true)
+  })
+})
+
+describe('débris 3D', () => {
+  it('sautent puis retombent au sol (h >= 0) et y restent', () => {
+    spawnParticles(3, 2, 1, 'explosion', 0)
+    const p = particles.find((q) => q.active)!
+    p.life = 5000
+    const o = { x: 0, y: 0, h: 0, alpha: 0 }
+    let maxH = 0
+    for (let ms = 0; ms < 4000; ms += 20) {
+      particleAt(p, ms, o)
+      expect(o.h).toBeGreaterThanOrEqual(0)
+      maxH = Math.max(maxH, o.h)
+    }
+    expect(maxH).toBeGreaterThan(0.25)
+    particleAt(p, 4000, o)
+    expect(o.h).toBe(0)
+  })
+  it('qualité Basse : moins de débris', () => {
+    setFxQuality('low')
+    spawnParticles(0, 0, 10, 'accent', 0)
+    expect(particles.filter((q) => q.active).length).toBeLessThan(10)
+    setFxQuality('high')
   })
 })
 

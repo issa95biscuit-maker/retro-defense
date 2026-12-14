@@ -41,13 +41,16 @@ import {
   registerPlaced,
   registerVictory,
   resetFx,
+  setFxQuality,
   spawnParticles,
   spawnPopup,
   spawnRing,
   triggerShake,
 } from '@/src/render/fx'
 import { haptic } from '@/src/render/haptics'
-import { cellAt, computeGridLayout, type GridLayout } from '@/src/render/layout'
+import { resetCamera, screenToCell, startCrtOff, triggerCamera } from '@/src/render/camera'
+import { computeBoardView, projectPoint, type BoardView } from '@/src/render/projection'
+import { getSettings } from '@/src/settings'
 import { PictureCanvas, type PictureSink } from '@/src/render/PictureCanvas'
 import { colors, fonts, sizes, space } from '@/src/theme'
 
@@ -58,6 +61,7 @@ const ROBOT_COLOR: Record<RobotType, string> = {
   laser: colors.laser,
   shield: colors.shield,
 }
+const focus = { x: 0, y: 0, s: 0 }
 const ALIEN_FR: Record<string, string> = { rapide: 'Rapide', tank: 'Tank', volant: 'Volant' }
 
 type Mode = 'daily' | 'training'
@@ -174,7 +178,7 @@ function GameView({ setup }: { setup: Setup }) {
   )
   const hasBoss = initial.level.boss !== null
   const stateRef = useRef<GameState | null>(initial)
-  const layoutRef = useRef<GridLayout | null>(null)
+  const layoutRef = useRef<BoardView | null>(null)
   const sink = useRef<PictureSink | null>(null)
   const cockpitOpenRef = useRef(false)
   const cockpitUsedRef = useRef(false)
@@ -265,6 +269,11 @@ function GameView({ setup }: { setup: Setup }) {
             triggerShake(now, G.fx.shakeRobotLost)
             break
           case 'waveStart': {
+            const v = layoutRef.current
+            if (v) {
+              projectPoint(v, v.span * 0.8, v.lanes / 2, focus)
+              triggerCamera('wave', now, focus.x, focus.y)
+            }
             const l = labels.waves[e.wave - 1]
             showBanner({
               title: 'VAGUE ' + e.wave + '/' + e.totalWaves,
@@ -276,6 +285,10 @@ function GameView({ setup }: { setup: Setup }) {
           case 'bossSpawned':
             haptic.boss()
             triggerShake(now, G.fx.shakeBossSpawn)
+            if (layoutRef.current) {
+              projectPoint(layoutRef.current, layoutRef.current.cols + 0.3, e.lane + 0.5, focus)
+              triggerCamera('boss', now, focus.x, focus.y)
+            }
             showBanner({
               title: 'RUG MOTHERSHIP',
               token: labels.boss ? labels.boss.symbol + ' ' + labels.boss.pct : undefined,
@@ -288,10 +301,13 @@ function GameView({ setup }: { setup: Setup }) {
           case 'victory':
             haptic.victory()
             registerVictory(now, GAME_CONFIG.grid.cols, GAME_CONFIG.grid.lanes)
+            if (layoutRef.current)
+              triggerCamera('victory', now, layoutRef.current.width / 2, layoutRef.current.height / 2)
             break
           case 'defeat':
             haptic.defeat()
             triggerShake(now, G.fx.shakeDefeat)
+            startCrtOff(now)
             break
         }
       }
@@ -312,6 +328,9 @@ function GameView({ setup }: { setup: Setup }) {
     let last = -1
     let key = ''
     resetFx()
+    resetCamera()
+    let quality = getSettings().quality
+    setFxQuality(quality)
     const frame = () => {
       const now = performance.now()
       const dt = last < 0 ? 0 : Math.min(now - last, G.maxFrameMs)
@@ -327,13 +346,21 @@ function GameView({ setup }: { setup: Setup }) {
         }
         const l = layoutRef.current
         const sk = sink.current
-        if (l && l.cell > 0 && sk) {
+        if (l && l.frontCell > 0 && sk) {
           const cur = s
+          const q = getSettings().quality
+          if (q !== quality) {
+            quality = q
+            setFxQuality(q)
+          }
           sk(
-            createPicture((c) => drawGame(c, cur, l, now, { bossLabel: bossText, selected: selectedRef.current }), {
-              width: l.width,
-              height: l.height,
-            }),
+            createPicture(
+              (c) => drawGame(c, cur, l, now, { bossLabel: bossText, selected: selectedRef.current, quality: q }),
+              {
+                width: l.width,
+                height: l.height,
+              },
+            ),
           )
         }
       }
@@ -375,12 +402,13 @@ function GameView({ setup }: { setup: Setup }) {
 
   function onCanvasLayout(e: LayoutChangeEvent) {
     const { width, height } = e.nativeEvent.layout
-    layoutRef.current = computeGridLayout(
+    layoutRef.current = computeBoardView(
       width,
       height,
       GAME_CONFIG.grid.cols,
       GAME_CONFIG.grid.lanes,
       G.spawnMarginCells,
+      G.view,
     )
   }
 
@@ -388,7 +416,7 @@ function GameView({ setup }: { setup: Setup }) {
     const l = layoutRef.current
     const s = stateRef.current
     if (!l || !s) return
-    const cell = cellAt(l, x, y)
+    const cell = screenToCell(l, performance.now(), x, y)
     if (!cell) return
     if (robotAt(s, cell.lane, cell.col)) {
       showToast(actionFailureText('occupied'))
@@ -408,7 +436,7 @@ function GameView({ setup }: { setup: Setup }) {
     const l = layoutRef.current
     const s = stateRef.current
     if (!l || !s) return
-    const cell = cellAt(l, x, y)
+    const cell = screenToCell(l, performance.now(), x, y)
     if (!cell) return
     const r = recycleRobot(s, cell.lane, cell.col)
     if (r.ok) {

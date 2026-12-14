@@ -32,6 +32,8 @@ export const Skia: Any = new Proxy(
 )
 export const PaintStyle = types.PaintStyle
 export const StrokeCap = types.StrokeCap
+export const BlurStyle = types.BlurStyle
+export const TileMode = types.TileMode
 
 const fontCache = new Map<number, Any>()
 export function matchFont(style: { fontSize?: number } = {}): Any {

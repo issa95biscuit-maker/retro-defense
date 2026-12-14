@@ -1,6 +1,7 @@
 import type { SkCanvas } from '@shopify/react-native-skia'
 import { alienSize, projectX, projectY, COCKPIT_CONFIG, type CockpitState } from '@/src/game/cockpit'
 import { sizes } from '@/src/theme'
+import { drawSaucer } from './drawSaucer'
 import { drawShape, fillShape, getPaints, getShapes, setPaint } from './skiaKit'
 
 /**
@@ -82,8 +83,7 @@ export function drawCockpit(
       const y = projectY(a) * h
       const size = alienSize(a.z, a.kind) * h
       if (a.kind === 'mothership') {
-        drawShape(canvas, sh.boss, x, y, size, 'boss', K.strokeWidth * 1.5, sizes.game.fillAlpha)
-        fillShape(canvas, sh.bossLights, x, y, size, size, 'boss', 0.5 + 0.5 * Math.sin(now / 120))
+        drawSaucer(canvas, x, y, size * 0.55, now, true)
         // PV restants (pastilles)
         for (let i = 0; i < a.hp; i++) {
           canvas.drawCircle(
