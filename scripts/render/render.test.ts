@@ -59,7 +59,7 @@ function gameFrame(name: string, daily: DailyLevel, strat: 'good' | 'basic', sec
   // barre du haut
   const wave = Math.max(s.wavesStarted, 1)
   const wl = labels.waves[wave - 1]
-  text(c, `Vague ${wave}/${s.level.waves.length}`, 54, 28, sizes.font.md, colors.text)
+  text(c, `VAGUE ${wave}/${s.level.waves.length}`, 54, 28, sizes.font.md, colors.text)
   if (wl) text(c, `${wl.symbol} ${wl.pct}`, 170, 28, sizes.font.md, wl.down ? colors.down : colors.up)
   text(
     c,
@@ -108,9 +108,16 @@ function gameFrame(name: string, daily: DailyLevel, strat: 'good' | 'basic', sec
   c.translate(G.hudWidth, G.topBarHeight)
   const layout = computeGridLayout(aw, ah, GAME_CONFIG.grid.cols, GAME_CONFIG.grid.lanes, G.spawnMarginCells)
   resetFx()
-  for (const a of s.aliens.slice(0, 2)) registerKill(1000, a.x + 0.4, a.lane, a.type, false)
+  // 1re passe (hors image) avec des PV pleins : le suivi voit ensuite une perte de PV => éclair blanc visible
+  const full = {
+    ...s,
+    aliens: s.aliens.map((a, i) => ({ ...a, hp: i < 2 ? a.hp + 5 : a.hp })),
+  }
+  drawGame(newSurface().c, full, layout, 1000, { bossLabel: null })
+  // série d'éliminations : particules, anneaux, « +10 », bannière COMBO
+  for (const [i, a] of s.aliens.slice(0, 3).entries()) registerKill(1020 + i * 110, a.x + 0.5, a.lane, a.type, false)
   const bossSym = labels.boss ? 'RUG ' + labels.boss.symbol : null
-  drawGame(c, s, layout, 1150, { bossLabel: bossSym })
+  drawGame(c, s, layout, 1300, { bossLabel: bossSym, selected: 'laser' })
   c.restore()
   text(c, LABEL, G.hudWidth + 4, H - 4, 9, colors.textDim)
   save(surface, name)
