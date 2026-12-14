@@ -56,7 +56,10 @@ describe('verifyScoreSubmission', () => {
     const justBefore = Date.UTC(2026, 11, 15, 23, 59, 59, 999);
     const justAfter = Date.UTC(2026, 11, 16, 0, 0, 0, 0);
     expect(verify(s, { clock: () => justBefore }).ok).toBe(true);
-    expect(verify(s, { clock: () => justAfter })).toEqual({ ok: false, code: 'date_mismatch' });
+    // tolérance de 10 min après minuit : la date de la veille reste acceptée, puis refusée
+    expect(verify(s, { clock: () => justAfter }).ok).toBe(true);
+    expect(verify(s, { clock: () => Date.UTC(2026, 11, 16, 0, 9, 59) }).ok).toBe(true);
+    expect(verify(s, { clock: () => Date.UTC(2026, 11, 16, 0, 10, 1) })).toEqual({ ok: false, code: 'date_mismatch' });
   });
 
   test('score bound: default / level based', () => {

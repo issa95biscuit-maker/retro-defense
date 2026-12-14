@@ -1,5 +1,7 @@
-import { cache, fail, json, rateLimit, redis, redisConfigured } from '../lib/http';
+import { cache, fail, json, preflight, rateLimit, redis, redisConfigured } from '../lib/http';
 import type { DailyLevel } from '../lib/level';
+import { RATE_LIMIT_SCORE_PER_MIN } from '../lib/balance';
+import { log, shortWallet } from '../lib/log';
 import { SCORE_CONFIG, createUpstashStore, handleScoreSubmission } from '../lib/score';
 
 /**
@@ -9,8 +11,14 @@ import { SCORE_CONFIG, createUpstashStore, handleScoreSubmission } from '../lib/
  * (borné par le niveau du jour en cache), le quota (10 envois / jour / wallet), garde le meilleur score par wallet.
  */
 export async function POST(req: Request): Promise<Response> {
-  const limited = await rateLimit(req);
+  const limited = await rateLimit(req, { name: 'score', limit: RATE_LIMIT_SCORE_PER_MIN });
   if (limited) return limited;
+
+  // Garde-fous avant de lire le corps : taille annoncée et type de contenu.
+  const declared = Number(req.headers.get('content-length') ?? '0');
+  if (Number.isFinite(declared) && declared > SCORE_CONFIG.limits.bodyBytes) return fail(req, 413, 'payload_too_large');
+  const ctype = (req.headers.get('content-type') ?? '').toLowerCase();
+  if (ctype && !ctype.includes('json') && !ctype.includes('text/plain')) return fail(req, 415, 'unsupported_media_type');
 
   let body: unknown;
   try {
@@ -29,12 +37,24 @@ export async function POST(req: Request): Promise<Response> {
     const res = await handleScoreSubmission(body, createUpstashStore(r), Date.now, {
       getLevel: async (date) => (await cache.get<DailyLevel>(SCORE_CONFIG.keys.level(date))) ?? null,
     });
+    const b = (body ?? {}) as Record<string, unknown>;
+    log(res.status === 200 ? 'info' : 'warn', 'score_submission', {
+      status: res.status,
+      error: typeof res.json.error === 'string' ? res.json.error : null,
+      wallet: shortWallet(b.publicKey ?? b.wallet),
+      improved: res.json.improved === true,
+    });
     return json(req, res.json, res.status, { 'cache-control': 'no-store' });
   } catch {
+    log('error', 'score_unavailable');
     return fail(req, 503, 'unavailable');
   }
 }
 
 export function GET(req: Request): Response {
   return fail(req, 405, 'method_not_allowed');
+}
+
+export function OPTIONS(req: Request): Response {
+  return preflight(req);
 }

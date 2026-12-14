@@ -1,4 +1,4 @@
-import { fail, json, rateLimit, redis, redisConfigured } from '../lib/http';
+import { fail, json, preflight, rateLimit, redis, redisConfigured } from '../lib/http';
 
 /** GET /api/leaderboard?date=AAAA-MM-JJ — top 50 du jour (meilleur score par wallet). */
 export async function GET(req: Request): Promise<Response> {
@@ -23,4 +23,8 @@ export async function GET(req: Request): Promise<Response> {
   } catch {
     return fail(req, 503, 'leaderboard_unavailable');
   }
+}
+
+export function OPTIONS(req: Request): Response {
+  return preflight(req);
 }

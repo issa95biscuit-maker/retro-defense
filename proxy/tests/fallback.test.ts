@@ -43,6 +43,7 @@ async function load() {
   const score = await import('../api/score');
   const http = await import('../lib/http');
   http.resetMemoryCache();
+  (await import('../lib/coingecko')).timing.sleep = async () => {};
   return { daily, markets, lb, score };
 }
 
@@ -129,7 +130,7 @@ describe('sans Redis : cache mémoire', () => {
     expect(await r.json()).toMatchObject({ available: false, top: [] });
     const s = await score.POST(new Request('https://x.test/api/score', { method: 'POST', body: '{}' }));
     expect(s.status).toBe(503);
-    expect(await s.json()).toEqual({ error: 'score_storage_unavailable' });
+    expect(await s.json()).toEqual({ ok: false, error: 'score_storage_unavailable' });
   });
 
   test('limite de débit mémoire : 30 requêtes/min/IP puis 429', async () => {

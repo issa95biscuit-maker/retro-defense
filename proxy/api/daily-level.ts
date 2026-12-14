@@ -1,6 +1,7 @@
 import { coingeckoSource, fetchMarkets, fetchSol } from '../lib/coingecko';
-import { cache, fail, json, rateLimit } from '../lib/http';
+import { cache, fail, json, preflight, rateLimit } from '../lib/http';
 import { generateLevel, utcDate, type DailyLevel } from '../lib/level';
+import { log } from '../lib/log';
 import { dailyLevelHeaders, shortCacheHeaders } from '../lib/cacheHeaders';
 
 const TTL_S = 3 * 24 * 3600;
@@ -31,6 +32,12 @@ export async function GET(req: Request): Promise<Response> {
     const [coins, sol] = await Promise.all([fetchMarkets(), fetchSol()]);
     if (!Array.isArray(coins) || coins.length === 0) throw new Error('empty');
     const level: SourcedLevel = { ...generateLevel(coins, sol, now), source: coingeckoSource() };
+    // Un niveau sans aucune vague (données CoinGecko inexploitables) n'est ni figé ni mis en cache : indisponible, on réessaie vite.
+    if (level.waves.length === 0) {
+      log('warn', 'level_without_waves', { coins: coins.length });
+      throw new Error('no_waves');
+    }
+    log('info', 'level_generated', { date, waves: level.waves.length, boss: level.boss !== null, source: level.source });
     try {
       // NX : si un autre appel a déjà écrit le niveau du jour, on garde le sien (même niveau pour tous).
       const set = await cache.set(key, level, { nx: true, ex: TTL_S });
@@ -47,6 +54,7 @@ export async function GET(req: Request): Promise<Response> {
     // CoinGecko ne répond pas (ou limite de débit 429) : dernier niveau connu, marqué « stale ».
     try {
       const last = await cache.get<SourcedLevel>('rd:level:last');
+      if (last) log('warn', 'level_served_stale', { date, lastDate: last.date });
       if (last) return json(req, { ...last, stale: true }, 200, { ...shortCacheHeaders(), ...srcHeader(last.source) });
     } catch {
       /* rien */
@@ -57,4 +65,8 @@ export async function GET(req: Request): Promise<Response> {
 
 export function POST(req: Request): Response {
   return fail(req, 405, 'method_not_allowed');
+}
+
+export function OPTIONS(req: Request): Response {
+  return preflight(req);
 }

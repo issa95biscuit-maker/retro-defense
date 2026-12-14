@@ -74,3 +74,26 @@ export const SCORE_DEFAULT_MAX_KILLS = 400;
 export const SCORE_MAX_KILLS_CAP = 2000;
 /** Le boss compte pour ce nombre d'éliminations. */
 export const SCORE_BOSS_KILLS = 1;
+
+// ---------------------------------------------------------------- résilience CoinGecko
+
+/** Délai maximum d'une tentative (ms). */
+export const CG_ATTEMPT_TIMEOUT_MS = 4000;
+/** Nombre de nouvelles tentatives après la première (429 / 5xx / réseau). */
+export const CG_MAX_RETRIES = 2;
+/** Attente avant chaque nouvelle tentative (ms) : 400, puis 1200. Un en-tête Retry-After court est respecté. */
+export const CG_BACKOFF_MS = [400, 1200] as const;
+/** Attente maximale acceptée via Retry-After (ms). */
+export const CG_RETRY_AFTER_CAP_MS = 1500;
+/** Budget total d'un appel avec ses tentatives (ms) : on n'en relance plus au-delà. */
+export const CG_TOTAL_BUDGET_MS = 8000;
+
+// ---------------------------------------------------------------- limites de débit
+
+/** Requêtes par minute et par IP (routes de lecture). */
+export const RATE_LIMIT_PER_MIN = 30;
+/** Requêtes par minute et par IP pour POST /api/score (plus strict). */
+export const RATE_LIMIT_SCORE_PER_MIN = 8;
+
+/** Tolérance (secondes) après 00:00 UTC pendant laquelle un score signé avec la date de la veille reste accepté (partie finie après minuit). */
+export const SCORE_DATE_GRACE_S = 600;

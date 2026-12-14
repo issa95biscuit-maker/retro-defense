@@ -98,7 +98,11 @@ export function verifyScoreSubmission(input: SubmissionInput, opts: VerifyOption
   const sig = decodeSignature(input.signature, cfg);
   if (!parsed || !pub || !sig) return { ok: false, code: 'bad_input' };
   if (parsed.wallet !== input.wallet) return { ok: false, code: 'wallet_mismatch' };
-  if (parsed.date !== utcDate(clock())) return { ok: false, code: 'date_mismatch' };
+  // Date du jour (UTC), ou celle de la veille pendant la courte tolérance après minuit (partie finie juste après 00:00 UTC).
+  const now = clock();
+  if (parsed.date !== utcDate(now) && parsed.date !== utcDate(now - cfg.dateGraceSec * 1000)) {
+    return { ok: false, code: 'date_mismatch' };
+  }
 
   let valid = false;
   try {

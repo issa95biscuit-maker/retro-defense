@@ -1,5 +1,5 @@
 import { coingeckoSource, fetchMarkets } from '../lib/coingecko';
-import { cache, fail, json, rateLimit } from '../lib/http';
+import { cache, fail, json, preflight, rateLimit } from '../lib/http';
 
 const KEY = 'rd:markets';
 
@@ -59,4 +59,8 @@ export async function GET(req: Request): Promise<Response> {
   } catch {
     return fail(req, 503, 'market_data_unavailable');
   }
+}
+
+export function OPTIONS(req: Request): Response {
+  return preflight(req);
 }

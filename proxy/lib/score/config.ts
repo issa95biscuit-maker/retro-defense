@@ -26,6 +26,8 @@ export const SCORE_CONFIG = {
   limits: { message: 300, signature: 200, wallet: 64, bodyBytes: B.SCORE_MAX_BODY_BYTES },
   /** Wallet = base58 of a 32-byte ed25519 public key. */
   wallet: { bytes: SCORE_MESSAGE_FORMAT.walletBytes, minChars: SCORE_MESSAGE_FORMAT.walletMinChars, maxChars: SCORE_MESSAGE_FORMAT.walletMaxChars },
+  /** Tolérance après 00:00 UTC : la date de la veille reste acceptée pendant ce délai (secondes). */
+  dateGraceSec: B.SCORE_DATE_GRACE_S,
   signatureBytes: 64,
   plausibility: {
     killPoints: B.SCORE_KILL_POINTS,

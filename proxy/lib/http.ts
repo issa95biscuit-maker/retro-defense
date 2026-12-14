@@ -1,5 +1,7 @@
 import { Redis } from '@upstash/redis';
 import { Ratelimit } from '@upstash/ratelimit';
+import { RATE_LIMIT_PER_MIN } from './balance';
+import { log } from './log';
 
 /** true si les deux variables Upstash sont posées. Sinon : cache mémoire par instance (mode sans Redis). */
 export function redisConfigured(): boolean {
@@ -62,31 +64,34 @@ export const cache = {
 
 // ---------------------------------------------------------------- limite de débit
 
-const LIMIT = 30; // requêtes / minute / IP
 const WINDOW_MS = 60_000;
 const hits = new Map<string, number[]>();
 
-let _limiter: Ratelimit | null = null;
-function limiter(): Ratelimit {
-  if (!_limiter) {
-    _limiter = new Ratelimit({
+const limiters = new Map<string, Ratelimit>();
+function limiter(name: string, limit: number): Ratelimit {
+  const k = name + ':' + limit;
+  let l = limiters.get(k);
+  if (!l) {
+    l = new Ratelimit({
       redis: redis(),
-      limiter: Ratelimit.slidingWindow(LIMIT, '1 m'),
-      prefix: 'rd:rl',
+      limiter: Ratelimit.slidingWindow(limit, '1 m'),
+      prefix: name === 'default' ? 'rd:rl' : 'rd:rl:' + name,
     });
+    limiters.set(k, l);
   }
-  return _limiter;
+  return l;
 }
 
-function memoryLimitOk(ip: string): boolean {
+/** Limiteur mémoire « souple » (par instance) : utilisé sans Redis. */
+function memoryLimitOk(id: string, limit: number): boolean {
   const now = Date.now();
-  const arr = (hits.get(ip) ?? []).filter((t) => now - t < WINDOW_MS);
-  if (arr.length >= LIMIT) {
-    hits.set(ip, arr);
+  const arr = (hits.get(id) ?? []).filter((t) => now - t < WINDOW_MS);
+  if (arr.length >= limit) {
+    hits.set(id, arr);
     return false;
   }
   arr.push(now);
-  hits.set(ip, arr);
+  hits.set(id, arr);
   if (hits.size > 5000) hits.clear();
   return true;
 }
@@ -104,12 +109,36 @@ function corsHeaders(req: Request): Record<string, string> {
   return {};
 }
 
+/** En-têtes de sécurité sur toutes les réponses (API JSON : rien à afficher, rien à encadrer). */
+export const SECURITY_HEADERS: Record<string, string> = {
+  'x-content-type-options': 'nosniff',
+  'x-frame-options': 'DENY',
+  'referrer-policy': 'no-referrer',
+  'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
+  'cross-origin-resource-policy': 'cross-origin',
+  'permissions-policy': 'interest-cohort=()',
+};
+
+/** Réponse à OPTIONS (préflight). Sans ALLOWED_ORIGIN : 204 sans en-tête CORS (l'appli native n'en a pas besoin). */
+export function preflight(req: Request): Response {
+  const cors = corsHeaders(req);
+  const extra: Record<string, string> = Object.keys(cors).length
+    ? {
+        ...cors,
+        'access-control-allow-methods': 'GET, POST, OPTIONS',
+        'access-control-allow-headers': 'content-type',
+        'access-control-max-age': '86400',
+      }
+    : {};
+  return new Response(null, { status: 204, headers: { ...SECURITY_HEADERS, 'cache-control': 'no-store', ...extra } });
+}
+
 export function json(req: Request, body: unknown, status = 200, extra: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
       'content-type': 'application/json; charset=utf-8',
-      'x-content-type-options': 'nosniff',
+      ...SECURITY_HEADERS,
       ...corsHeaders(req),
       ...extra,
     },
@@ -118,22 +147,39 @@ export function json(req: Request, body: unknown, status = 200, extra: Record<st
 
 /** Erreur propre, sans détail interne. */
 export function fail(req: Request, status: number, error: string): Response {
-  return json(req, { error }, status, { 'cache-control': 'no-store' });
+  return json(req, { ok: false, error }, status, { 'cache-control': 'no-store' });
 }
 
 function clientIp(req: Request): string {
   return req.headers.get('x-real-ip') ?? req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown';
 }
 
-/** Renvoie une Response 429 si la limite est atteinte, sinon null. */
-export async function rateLimit(req: Request): Promise<Response | null> {
+export interface RateLimitOptions {
+  /** Nom du compteur (un compteur par route sensible). */
+  name?: string;
+  /** Requêtes par minute et par IP. */
+  limit?: number;
+}
+
+/** Renvoie une Response 429 si la limite est atteinte, sinon null. Redis si configuré, sinon mémoire souple. */
+export async function rateLimit(req: Request, opts: RateLimitOptions = {}): Promise<Response | null> {
+  const name = opts.name ?? 'default';
+  const limit = opts.limit ?? RATE_LIMIT_PER_MIN;
+  const id = name + ':' + clientIp(req);
+  let ok = true;
   if (!redisConfigured()) {
-    return memoryLimitOk(clientIp(req)) ? null : fail(req, 429, 'too_many_requests');
+    ok = memoryLimitOk(id, limit);
+  } else {
+    try {
+      ok = (await limiter(name, limit).limit(clientIp(req))).success;
+    } catch {
+      // Redis en erreur : repli sur la limite mémoire plutôt que rien
+      ok = memoryLimitOk(id, limit);
+    }
   }
-  try {
-    const { success } = await limiter().limit(clientIp(req));
-    return success ? null : fail(req, 429, 'too_many_requests');
-  } catch {
-    return null; // si Redis est indisponible, on ne bloque pas le jeu
-  }
+  if (ok) return null;
+  log('warn', 'rate_limited', { route: name });
+  const res = fail(req, 429, 'too_many_requests');
+  res.headers.set('retry-after', '60');
+  return res;
 }

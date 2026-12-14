@@ -66,3 +66,7 @@ Dépose-les dans `docs/images/` (noms : `home.png`, `game.png`, `cockpit.png`, `
 - [ ] Mention « Jeu basé sur des données de marché. Pas un conseil d'achat ou de vente. » visible
 - [ ] Captures d'écran du téléphone dans la soumission
 - [ ] Catégorie : **Seeker**
+
+## Annexe — contrôle rapide du proxy (ajouté le 14/12/2026)
+- \`curl -s https://retro-defense-proxy.vercel.app/api/health\` doit répondre \`{"ok":true,...}\` avec la version, la source CoinGecko (\`public\` tant qu'aucune clé n'est posée) et \`"redis":false/true\`. Après avoir posé les variables Upstash et redéployé, \`redis\` doit passer à \`true\` : c'est le signe que le classement et l'envoi de score sont actifs.
+- Les erreurs du proxy ont toutes la forme \`{"ok":false,"error":"code"}\`.
