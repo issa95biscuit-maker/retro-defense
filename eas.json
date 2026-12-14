@@ -21,6 +21,13 @@
       "android": {
         "buildType": "app-bundle"
       }
+    },
+    "dapp-store": {
+      "distribution": "store",
+      "android": {
+        "buildType": "apk",
+        "gradleCommand": ":app:assembleRelease"
+      }
     }
   }
 }
