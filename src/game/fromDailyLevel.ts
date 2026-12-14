@@ -22,7 +22,7 @@ export function fromDailyLevel(level: DailyLevel): LevelInput {
     waveIntervalSec: num(level.waveIntervalS),
     robotBonuses: bonuses,
     waves: (level.waves ?? []).map((w) => ({
-      aliens: [{ type: w.alienType, hp: num(w.hp), count: num(w.count) ?? 0 }],
+      aliens: w ? [{ type: w.alienType, hp: num(w.hp), count: num(w.count) ?? 0 }] : [], // vague nulle : vide, index conservé
     })),
     boss: level.boss ? { hp: num(level.boss.hp) } : null,
   }

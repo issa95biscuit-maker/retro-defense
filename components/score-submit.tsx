@@ -1,5 +1,5 @@
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
 import { NeonButton } from '@/components/neon-button'
 import { PROXY_URL, utcToday } from '@/src/api/proxy'
@@ -19,6 +19,17 @@ export function ScoreSubmit({ score, date, mode }: { score: number; date: string
   const [phase, setPhase] = useState<Phase>('idle')
   const [result, setResult] = useState<{ text: string; tone: 'ok' | 'warn' | 'error' } | null>(null)
   const today = utcToday()
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+    }
+  }, [])
+  const safeSet = {
+    phase: (p: Phase) => alive.current && setPhase(p),
+    result: (r: { text: string; tone: 'ok' | 'warn' | 'error' } | null) => alive.current && setResult(r),
+  }
 
   if (mode !== 'daily') return <Text style={styles.dim}>Entraînement : score non classé.</Text>
   if (date !== today) {
@@ -30,16 +41,16 @@ export function ScoreSubmit({ score, date, mode }: { score: number; date: string
   }
 
   async function submit() {
-    setResult(null)
+    safeSet.result(null)
     try {
       let acc = account
       if (!acc) {
-        setPhase('connecting')
+        safeSet.phase('connecting')
         try {
           acc = await connect()
         } catch {
-          setPhase('idle')
-          setResult({ text: 'Connexion au wallet annulée.', tone: 'warn' })
+          safeSet.phase('idle')
+          safeSet.result({ text: 'Connexion au wallet annulée.', tone: 'warn' })
           return
         }
       }
@@ -48,35 +59,35 @@ export function ScoreSubmit({ score, date, mode }: { score: number; date: string
       try {
         message = buildScoreMessage({ date: today, score: Math.floor(score), wallet, nonce: uuidV4() })
       } catch {
-        setPhase('idle')
-        setResult({ text: 'Score ou wallet invalide : envoi impossible.', tone: 'error' })
+        safeSet.phase('idle')
+        safeSet.result({ text: 'Score ou wallet invalide : envoi impossible.', tone: 'error' })
         return
       }
       const bytes = new TextEncoder().encode(message)
-      setPhase('signing')
+      safeSet.phase('signing')
       let signed: Uint8Array
       try {
         signed = await signMessages(bytes)
       } catch {
-        setPhase('idle')
-        setResult({ text: 'Signature annulée ou refusée par le wallet.', tone: 'warn' })
+        safeSet.phase('idle')
+        safeSet.result({ text: 'Signature annulée ou refusée par le wallet.', tone: 'warn' })
         return
       }
       const sig = extractSignature(signed, bytes, acc.address.toBytes())
       if (!sig) {
-        setPhase('idle')
-        setResult({ text: 'Signature illisible : wallet non compatible.', tone: 'error' })
+        safeSet.phase('idle')
+        safeSet.result({ text: 'Signature illisible : wallet non compatible.', tone: 'error' })
         return
       }
-      setPhase('sending')
+      safeSet.phase('sending')
       const r = await postScore(PROXY_URL, { message, signature: encodeBase58(sig), publicKey: wallet }, (url, init) =>
         fetch(url, init),
       )
-      setResult(submitResultText(r))
-      setPhase('done')
+      safeSet.result(submitResultText(r))
+      safeSet.phase('done')
     } catch {
-      setPhase('idle')
-      setResult({ text: 'Erreur inattendue pendant l’envoi.', tone: 'error' })
+      safeSet.phase('idle')
+      safeSet.result({ text: 'Erreur inattendue pendant l’envoi.', tone: 'error' })
     }
   }
 

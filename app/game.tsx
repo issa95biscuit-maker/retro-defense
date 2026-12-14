@@ -411,7 +411,7 @@ function GameView({ setup }: { setup: Setup }) {
 
   const waveIdx = hud.wave - 1
   const waveLabel: TokenLabel | null = waveIdx >= 0 ? (labels.waves[waveIdx] ?? null) : null
-  const waveAlien = waveIdx >= 0 ? setup.daily?.waves[waveIdx]?.alienType : undefined
+  const waveAlien = waveIdx >= 0 ? setup.daily?.waves?.[waveIdx]?.alienType : undefined
 
   return (
     <SafeAreaView style={styles.screen} edges={['left', 'right', 'bottom', 'top']}>

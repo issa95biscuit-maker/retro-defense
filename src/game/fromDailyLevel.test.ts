@@ -78,3 +78,19 @@ describe('fromDailyLevel', () => {
     expect(s.status).toBe('playing')
   })
 })
+
+describe('niveau JSON dégradé (n/d)', () => {
+  test('une vague nulle ou sans jeton ne plante pas et garde l’index', () => {
+    const lvl = fromDailyLevel({
+      date: '2026-12-15',
+      waveIntervalS: null,
+      waves: [null, { index: 1, token: null, alienType: 'tank', hp: null, count: 3 }],
+      robotBuffs: null,
+      boss: null,
+    } as unknown as Parameters<typeof fromDailyLevel>[0])
+    expect(lvl.waves).toHaveLength(2)
+    expect(lvl.waves[0].aliens).toEqual([])
+    expect(lvl.waves[1].aliens[0]).toEqual({ type: 'tank', hp: null, count: 3 })
+    expect(lvl.waveIntervalSec).toBeNull()
+  })
+})

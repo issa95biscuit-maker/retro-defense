@@ -20,7 +20,12 @@ async function getJson(path: string, timeoutMs = 8000): Promise<unknown> {
 export async function fetchDailyLevel(): Promise<LevelResult> {
   try {
     const body = (await getJson('/api/daily-level')) as Partial<DailyLevel> | { available: false }
-    if (body && body.available === true && Array.isArray((body as DailyLevel).waves)) {
+    if (
+      body &&
+      body.available === true &&
+      Array.isArray((body as DailyLevel).waves) &&
+      (body as DailyLevel).waves.length > 0
+    ) {
       return { kind: 'ok', level: body as DailyLevel }
     }
     return { kind: 'unavailable' }

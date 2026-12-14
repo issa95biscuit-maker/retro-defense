@@ -107,10 +107,11 @@ export default function HomeScreen() {
             <>
               <Text style={styles.txt}>Date (UTC) : {ok.date}</Text>
               <Text style={styles.txt}>
-                Vagues : {ok.waves.length} · Boss : {ok.boss ? `Rug Mothership (${ok.boss.token.symbol})` : 'non'}
+                Vagues : {(ok.waves ?? []).length} · Boss :{' '}
+                {ok.boss ? `Rug Mothership (${ok.boss.token?.symbol ?? 'n/d'})` : 'non'}
               </Text>
               <Text style={styles.txt}>Données : {ok.dataTimestamp ?? 'n/d'}</Text>
-              {ok.waves.map((w, i) => {
+              {(ok.waves ?? []).map((w, i) => {
                 const l = labels.waves[i]
                 return (
                   <Text key={i} style={styles.small}>
@@ -118,11 +119,11 @@ export default function HomeScreen() {
                     <Text style={{ color: l?.down ? colors.down : l?.down === false ? colors.up : colors.textDim }}>
                       {l ? l.symbol + ' ' + l.pct : 'n/d'}
                     </Text>{' '}
-                    → {w.count} × {w.alienType}
+                    → {w?.count ?? 'n/d'} × {w?.alienType ?? 'n/d'}
                   </Text>
                 )
               })}
-              {ok.robotBuffs.map((b) => (
+              {(ok.robotBuffs ?? []).map((b) => (
                 <Text key={b.robot} style={styles.small}>
                   Bonus {b.robot} :{' '}
                   <Text style={{ color: colors.up }}>
