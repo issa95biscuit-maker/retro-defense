@@ -18,11 +18,12 @@ import { ellipsify } from '@/src/wallet-format'
 export default function SettingsScreen() {
   const router = useRouter()
   const { account, disconnect } = useMobileWallet()
-  const [haptics, setHaptics] = useState(getSettings().haptics)
+  const [st, setSt] = useState(getSettings())
+  const haptics = st.haptics
   const [msg, setMsg] = useState<string | null>(null)
   const version = Constants.expoConfig?.version ?? 'n/d'
 
-  useEffect(() => subscribeSettings((s) => setHaptics(s.haptics)), [])
+  useEffect(() => subscribeSettings(setSt), [])
 
   async function onDisconnect() {
     try {
@@ -55,9 +56,27 @@ export default function SettingsScreen() {
           </Panel>
           <Panel>
             <View style={styles.line}>
-              <Text style={styles.txt}>Son</Text>
-              <Text style={styles.dim}>n/d (pas de son dans cette version)</Text>
+              <Text style={styles.txt}>Qualité graphique</Text>
+              <View style={styles.seg} accessibilityRole="radiogroup">
+                {(['high', 'low'] as const).map((q) => (
+                  <NeonButton
+                    key={q}
+                    small
+                    variant={st.quality === q ? 'primary' : 'ghost'}
+                    title={q === 'high' ? 'HAUTE' : 'BASSE'}
+                    accessibilityLabel={'Qualité graphique ' + (q === 'high' ? 'haute' : 'basse')}
+                    onPress={() => void updateSettings({ quality: q })}
+                  />
+                ))}
+              </View>
             </View>
+            <Text style={styles.dim}>
+              Basse : sans brouillard, halos, horizon animé ni reflets (téléphones modestes).
+            </Text>
+          </Panel>
+          <Panel>
+            <Toggle label="Son" value={st.sound} onChange={(v) => void updateSettings({ sound: v })} />
+            <Toggle label="Musique" value={st.music} onChange={(v) => void updateSettings({ music: v })} />
           </Panel>
           <NeonButton
             title="RETOUR"
@@ -92,7 +111,23 @@ export default function SettingsScreen() {
   )
 }
 
+function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <View style={styles.line}>
+      <Text style={styles.txt}>{label}</Text>
+      <Switch
+        accessibilityLabel={label}
+        value={value}
+        onValueChange={onChange}
+        trackColor={{ true: colors.accent, false: colors.switchTrackOff }}
+        thumbColor={colors.text}
+      />
+    </View>
+  )
+}
+
 const styles = StyleSheet.create({
+  seg: { flexDirection: 'row', gap: space.sm },
   row: { flexDirection: 'row', gap: space.xl },
   col: { flex: 1, gap: space.md },
   line: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md },
