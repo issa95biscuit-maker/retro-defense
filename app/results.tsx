@@ -4,7 +4,9 @@ import { ScrollView, Share, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { CoinGeckoAttribution, Disclaimer } from '@/components/legal'
 import { NeonButton } from '@/components/neon-button'
-import { scoreBreakdown } from '@/src/game/view'
+import { ScoreSubmit } from '@/components/score-submit'
+import { getDailyLevel } from '@/src/api/session'
+import { buildShareText, scoreBreakdown } from '@/src/game/view'
 import { colors, sizes } from '@/src/theme'
 
 const int = (v: string | string[] | undefined): number => {
@@ -35,10 +37,15 @@ export default function ResultsScreen() {
   )
 
   async function share() {
-    const where = mode === 'daily' ? `niveau du jour ${date ?? 'n/d'}` : 'entraînement'
-    const message =
-      `RETRO Defense — ${where} : ${b.total} points (${b.kills} aliens éliminés${victory ? ', victoire' : ''}). ` +
-      `Robots contre aliens, vagues générées par le marché Solana. Data by CoinGecko.`
+    const daily = getDailyLevel()
+    const message = buildShareText({
+      mode,
+      date,
+      score: b.total,
+      kills: b.kills,
+      victory,
+      daily: daily && daily.date === date ? daily : null,
+    })
     try {
       await Share.share({ message })
     } catch {
@@ -74,11 +81,7 @@ export default function ResultsScreen() {
           <Line label="Points Cockpit" value={b.cockpitPoints} />
           <View style={styles.sep} />
           <Line label="Total" value={b.total} strong />
-          {mode === 'training' ? (
-            <Text style={styles.dim}>Entraînement : score non classé.</Text>
-          ) : (
-            <Text style={styles.dim}>Score signé avec le wallet et envoi au classement : bientôt.</Text>
-          )}
+          <ScoreSubmit score={b.total} date={date} mode={mode} />
           <Disclaimer style={styles.disclaimer} />
           <CoinGeckoAttribution />
         </View>

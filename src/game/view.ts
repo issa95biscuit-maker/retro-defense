@@ -144,3 +144,27 @@ export const ROBOT_NAMES: Record<RobotType, string> = {
   laser: 'Laser',
   shield: 'Bouclier',
 }
+
+/** Texte de partage : score, date, token du jour (plus forte baisse), « Data by CoinGecko ». */
+export function buildShareText(input: {
+  mode: 'daily' | 'training'
+  date: string | null
+  score: number
+  kills: number
+  victory: boolean
+  daily: DailyLevel | null
+}): string {
+  const where = input.mode === 'daily' ? `niveau du jour ${input.date ?? 'n/d'}` : 'entraînement'
+  const parts = [
+    `RETRO Defense — ${where} : ${input.score} points (${input.kills} aliens éliminés${input.victory ? ', victoire' : ''}).`,
+  ]
+  if (input.mode === 'daily' && input.daily) {
+    const drop = tokenLabel(input.daily.waves?.[0]?.token)
+    const rise = tokenLabel(input.daily.robotBuffs?.[0]?.token)
+    if (drop) parts.push(`Token du jour : ${drop.symbol} ${drop.pct} (plus forte baisse, vague 1).`)
+    if (rise) parts.push(`Plus forte hausse : ${rise.symbol} ${rise.pct}.`)
+  }
+  parts.push('Robots contre aliens, vagues générées par le marché Solana. Data by CoinGecko.')
+  parts.push('Jeu basé sur des données de marché. Pas un conseil d’achat ou de vente.')
+  return parts.join(' ')
+}

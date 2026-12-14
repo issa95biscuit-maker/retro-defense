@@ -21,6 +21,8 @@ export const colors = {
   overlay: 'rgba(5, 6, 15, 0.82)',
   cooldownMask: 'rgba(5, 6, 15, 0.7)',
   selected: '#FFFFFF',
+  mineRow: 'rgba(255, 194, 75, 0.15)', // ma ligne au classement
+  switchTrackOff: '#39405E',
 
   // grille
   gridLine: '#2A3358',

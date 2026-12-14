@@ -5,6 +5,7 @@ import { TRAINING_LEVEL } from './levels'
 import type { DailyLevel, TokenInfo } from './level-types'
 import {
   actionFailureText,
+  buildShareText,
   cockpitAvailable,
   dateSeed,
   EMPTY_LABELS,
@@ -149,5 +150,22 @@ describe('actionFailureText', () => {
   it('has a French message for each reason', () => {
     expect(actionFailureText('energy')).toBe('Énergie insuffisante')
     expect(actionFailureText(null)).toBe('Action impossible')
+  })
+})
+
+describe('buildShareText', () => {
+  it('daily: score, date, top token, Data by CoinGecko', () => {
+    const t = buildShareText({ mode: 'daily', date: '2026-12-15', score: 935, kills: 12, victory: true, daily })
+    expect(t).toContain('2026-12-15')
+    expect(t).toContain('935 points')
+    expect(t).toContain('BONK -25.50 %')
+    expect(t).toContain('RAY +12.35 %')
+    expect(t).toContain('Data by CoinGecko')
+  })
+  it('training: no token, still attribution', () => {
+    const t = buildShareText({ mode: 'training', date: null, score: 40, kills: 3, victory: false, daily: null })
+    expect(t).toContain('entraînement')
+    expect(t).not.toContain('Token du jour')
+    expect(t).toContain('Data by CoinGecko')
   })
 })

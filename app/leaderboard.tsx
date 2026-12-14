@@ -1,4 +1,6 @@
 import { useRouter } from 'expo-router'
+import { useMobileWallet } from '@wallet-ui/react-native-web3js'
+import { ellipsify } from '@/src/wallet-format'
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -7,11 +9,11 @@ import { NeonButton } from '@/components/neon-button'
 import { fetchLeaderboard, utcToday, type LeaderboardResult } from '@/src/api/proxy'
 import { colors, sizes } from '@/src/theme'
 
-const short = (a: string) => (a.length > 10 ? `${a.slice(0, 4)}…${a.slice(-4)}` : a)
-
 /** Classement du jour (top 50, meilleur score par wallet). */
 export default function LeaderboardScreen() {
   const router = useRouter()
+  const { account } = useMobileWallet()
+  const me = account ? account.address.toBase58() : null
   const [date] = useState(utcToday)
   const [res, setRes] = useState<LeaderboardResult | null>(null)
 
@@ -29,6 +31,7 @@ export default function LeaderboardScreen() {
         <View style={styles.side}>
           <Text style={styles.title}>Classement</Text>
           <Text style={styles.dim}>Jour (UTC) : {date}</Text>
+          <Text style={styles.dim}>{me ? 'Votre wallet : ' + ellipsify(me) : 'Wallet non connecté'}</Text>
           <NeonButton
             title="Retour"
             variant="ghost"
@@ -50,13 +53,19 @@ export default function LeaderboardScreen() {
             <FlatList
               data={res.top}
               keyExtractor={(r) => r.wallet}
-              renderItem={({ item }) => (
-                <View style={styles.line}>
-                  <Text style={styles.rank}>#{item.rank}</Text>
-                  <Text style={styles.wallet}>{short(item.wallet)}</Text>
-                  <Text style={styles.score}>{item.score}</Text>
-                </View>
-              )}
+              renderItem={({ item }) => {
+                const mine = item.wallet === me
+                return (
+                  <View style={[styles.line, mine && styles.mine]}>
+                    <Text style={styles.rank}>#{item.rank}</Text>
+                    <Text style={[styles.wallet, mine && styles.mineText]}>
+                      {ellipsify(item.wallet)}
+                      {mine ? '  (vous)' : ''}
+                    </Text>
+                    <Text style={styles.score}>{item.score}</Text>
+                  </View>
+                )
+              }}
             />
           )}
         </View>
@@ -84,4 +93,6 @@ const styles = StyleSheet.create({
   rank: { color: colors.warn, fontSize: sizes.font.md, width: 48, fontWeight: '700' },
   wallet: { color: colors.text, fontSize: sizes.font.md, flex: 1 },
   score: { color: colors.accent, fontSize: sizes.font.md, fontWeight: '800' },
+  mine: { backgroundColor: colors.mineRow, borderRadius: sizes.radius / 2, paddingHorizontal: sizes.gap / 2 },
+  mineText: { color: colors.warn, fontWeight: '800' },
 })
