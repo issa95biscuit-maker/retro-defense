@@ -43,6 +43,27 @@ export const colors = {
   comboText: '#FF4DD8',
   popupText: '#FFFFFF',
 
+  // scène 3D : ciel, horizon, sol, lumière
+  skyTop: '#05030D',
+  skyMid: '#1B0B3A',
+  skyHorizon: '#7A1F6E',
+  sun: '#FF8A3D',
+  sunTop: '#FFD84B',
+  mountain: '#140A2E',
+  mountainEdge: '#FF4DD8',
+  floor: '#0B0620',
+  floorGrid: '#7A2AB8',
+  fog: '#0A0716',
+  sideShade: '#000000', // faces latérales (à l'opposé de la lumière)
+  light: '#FFFFFF', // dégradé de la lumière principale (haut gauche)
+  specular: '#FFFFFF',
+  saucerHull: '#3A1A10',
+  saucerGlass: '#9FF7FF',
+  crt: '#000000',
+  crtLine: '#E8FFFF',
+  glitchA: '#FF4D6D',
+  glitchB: '#3DF2C3',
+
   // grille
   gridLine: '#3A2A6B',
   baseLine: '#FF4D6D', // ligne de défense (x = 0)
@@ -138,6 +159,40 @@ export const sizes = {
     toastMs: 1400,
     bannerMs: 2200,
     endDelayMs: 1300,
+    /** Plateau en perspective (caméra basse) et volumes. */
+    view: {
+      topScale: 0.78, // fond du plateau = 78 % de l'avant
+      horizonFrac: 0.16,
+      bottomPadCells: 0.22,
+      standLift: 0.1, // les entités se tiennent au-dessus du sol (cases)
+      fogAlpha: 0.07, // brouillard cumulé par couloir (Haute)
+      extrudeX: 0.05, // profondeur des faces latérales (cases), à l'opposé de la lumière
+      extrudeY: 0.045,
+      layersHigh: 3,
+      layersLow: 1,
+      sideAlpha: 0.5,
+      lightAlpha: 0.32,
+      specularAlpha: 0.75,
+      specularRadius: 0.035, // fraction de l'échelle de l'entité
+      glowSigma: 3.5, // flou du halo laser (Haute)
+      horizonLines: 9,
+      horizonVLines: 22,
+      horizonScrollPerSec: 0.35,
+      sunRadiusFrac: 0.11,
+      mountainSwayPx: 6,
+      lowParticleFactor: 0.4,
+    },
+    /** Caméra cinématique : zooms en % et durées en ms (voir docs/DIRECTION_ARTISTIQUE.md). */
+    camera: {
+      wave: { zoom: 1.05, inMs: 320, holdMs: 180, outMs: 400 },
+      boss: { zoom: 1.22, inMs: 450, holdMs: 350, outMs: 700 },
+      victory: { zoom: 0.94, inMs: 1200, holdMs: 0, outMs: 0 },
+      victoryTiltDeg: 2.5,
+      victorySwayMs: 520,
+      crtMs: 900,
+    },
+    /** Soucoupe 3D du boss. */
+    saucer: { spinPerSec: 1.1, tiltDeg: 22, segments: 16, focal: 3.2, wireAlpha: 0.9, backWireAlpha: 0.22 },
     /** « Game feel » : tous les réglages des effets (60 fps : pools fixes, aucun objet créé par frame). */
     fx: {
       flashMs: 90, // éclair blanc quand une cible encaisse
