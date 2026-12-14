@@ -1,4 +1,4 @@
-import { fail, json, rateLimit, redis } from '../lib/http';
+import { cache, fail, json, rateLimit, redis, redisConfigured } from '../lib/http';
 import type { DailyLevel } from '../lib/level';
 import { SCORE_CONFIG, createUpstashStore, handleScoreSubmission } from '../lib/score';
 
@@ -21,10 +21,13 @@ export async function POST(req: Request): Promise<Response> {
     return fail(req, 400, 'bad_input');
   }
 
+  // Sans Redis (variables Upstash absentes) : les scores signés ne peuvent pas être stockés.
+  if (!redisConfigured()) return fail(req, 503, 'score_storage_unavailable');
+
   try {
     const r = redis();
     const res = await handleScoreSubmission(body, createUpstashStore(r), Date.now, {
-      getLevel: async (date) => (await r.get<DailyLevel>(SCORE_CONFIG.keys.level(date))) ?? null,
+      getLevel: async (date) => (await cache.get<DailyLevel>(SCORE_CONFIG.keys.level(date))) ?? null,
     });
     return json(req, res.json, res.status, { 'cache-control': 'no-store' });
   } catch {

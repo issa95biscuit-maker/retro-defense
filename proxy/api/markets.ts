@@ -1,5 +1,5 @@
-import { fetchMarkets } from '../lib/coingecko';
-import { fail, json, rateLimit, redis } from '../lib/http';
+import { coingeckoSource, fetchMarkets } from '../lib/coingecko';
+import { cache, fail, json, rateLimit } from '../lib/http';
 
 const KEY = 'rd:markets';
 
@@ -24,7 +24,7 @@ export async function GET(req: Request): Promise<Response> {
   const headers = { 'cache-control': 'public, max-age=60, s-maxage=60' };
 
   try {
-    const cached = await redis().get<{ fetchedAt: string; coins: Slim[] }>(KEY);
+    const cached = await cache.get<{ fetchedAt: string; coins: Slim[] }>(KEY);
     if (cached) return json(req, cached, 200, headers);
   } catch {
     /* continue */
@@ -33,6 +33,7 @@ export async function GET(req: Request): Promise<Response> {
   try {
     const raw = await fetchMarkets();
     const body = {
+      source: coingeckoSource(),
       fetchedAt: new Date().toISOString(),
       attribution: { text: 'Data by CoinGecko', url: 'https://www.coingecko.com' },
       coins: raw.map(
@@ -50,7 +51,7 @@ export async function GET(req: Request): Promise<Response> {
       ),
     };
     try {
-      await redis().set(KEY, body, { ex: 60 });
+      await cache.set(KEY, body, { ex: 60 });
     } catch {
       /* rien */
     }

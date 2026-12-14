@@ -1,17 +1,24 @@
 import { CATEGORY, PER_PAGE } from './balance';
 import type { MarketCoin } from './level';
 
-const BASE = 'https://pro-api.coingecko.com/api/v3';
+const PRO_BASE = 'https://pro-api.coingecko.com/api/v3';
+const PUBLIC_BASE = 'https://api.coingecko.com/api/v3';
+
+/** 'pro' si COINGECKO_API_KEY est posée (Vercel), sinon 'public' (API publique sans clé). Aucun secret ici. */
+export type CgSource = 'pro' | 'public';
+
+export function coingeckoSource(): CgSource {
+  return process.env.COINGECKO_API_KEY ? 'pro' : 'public';
+}
 
 async function cg<T>(path: string, params: Record<string, string>): Promise<T> {
   const key = process.env.COINGECKO_API_KEY;
-  if (!key) throw new Error('missing_config');
-  const url = `${BASE}${path}?${new URLSearchParams(params).toString()}`;
-  const res = await fetch(url, {
-    headers: { accept: 'application/json', 'x-cg-pro-api-key': key },
-    signal: AbortSignal.timeout(8000),
-  });
-  if (!res.ok) throw new Error(`upstream_${res.status}`); // jamais la clé ni l'URL complète
+  const base = key ? PRO_BASE : PUBLIC_BASE;
+  const url = `${base}${path}?${new URLSearchParams(params).toString()}`;
+  const headers: Record<string, string> = { accept: 'application/json' };
+  if (key) headers['x-cg-pro-api-key'] = key;
+  const res = await fetch(url, { headers, signal: AbortSignal.timeout(8000) });
+  if (!res.ok) throw new Error(`upstream_${res.status}`); // jamais la clé ni l'URL complète (429 = limite de débit : repli « stale »)
   return (await res.json()) as T;
 }
 

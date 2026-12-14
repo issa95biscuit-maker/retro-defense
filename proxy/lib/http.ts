@@ -1,6 +1,11 @@
 import { Redis } from '@upstash/redis';
 import { Ratelimit } from '@upstash/ratelimit';
 
+/** true si les deux variables Upstash sont posées. Sinon : cache mémoire par instance (mode sans Redis). */
+export function redisConfigured(): boolean {
+  return Boolean(process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN);
+}
+
 let _redis: Redis | null = null;
 export function redis(): Redis {
   // Lit UPSTASH_REDIS_REST_URL et UPSTASH_REDIS_REST_TOKEN (posés dans Vercel).
@@ -8,16 +13,82 @@ export function redis(): Redis {
   return _redis;
 }
 
+// ---------------------------------------------------------------- cache mémoire (sans Redis)
+
+interface MemEntry {
+  value: unknown;
+  expiresAt: number | null;
+}
+const mem = new Map<string, MemEntry>();
+
+function memPurge(key: string): void {
+  const e = mem.get(key);
+  if (e && e.expiresAt !== null && Date.now() >= e.expiresAt) mem.delete(key);
+}
+
+/** Vide le cache mémoire (tests). */
+export function resetMemoryCache(): void {
+  mem.clear();
+  hits.clear();
+}
+
+/**
+ * Lecture / écriture du cache, Redis si configuré, mémoire sinon.
+ * Sans Redis configuré : mémoire de l'instance (un niveau par date UTC, figé à la première génération).
+ * Redis configuré mais en erreur : l'erreur est propagée (comportement inchangé, géré par l'appelant).
+ */
+export const cache = {
+  async get<T>(key: string): Promise<T | null> {
+    if (redisConfigured()) return (await redis().get<T>(key)) ?? null;
+    memPurge(key);
+    const e = mem.get(key);
+    return e ? (e.value as T) : null;
+  },
+  /** Renvoie 'OK' si écrit, null si NX a échoué (clé déjà présente). */
+  async set(key: string, value: unknown, opts: { nx?: boolean; ex?: number } = {}): Promise<'OK' | null> {
+    if (redisConfigured()) {
+      const o: { nx?: true; ex?: number } = {};
+      if (opts.nx) o.nx = true;
+      if (opts.ex) o.ex = opts.ex;
+      const r = await redis().set(key, value, o as never);
+      return r === null ? null : 'OK';
+    }
+    memPurge(key);
+    if (opts.nx && mem.has(key)) return null;
+    mem.set(key, { value, expiresAt: opts.ex ? Date.now() + opts.ex * 1000 : null });
+    return 'OK';
+  },
+};
+
+// ---------------------------------------------------------------- limite de débit
+
+const LIMIT = 30; // requêtes / minute / IP
+const WINDOW_MS = 60_000;
+const hits = new Map<string, number[]>();
+
 let _limiter: Ratelimit | null = null;
 function limiter(): Ratelimit {
   if (!_limiter) {
     _limiter = new Ratelimit({
       redis: redis(),
-      limiter: Ratelimit.slidingWindow(30, '1 m'), // 30 requêtes / minute / IP
+      limiter: Ratelimit.slidingWindow(LIMIT, '1 m'),
       prefix: 'rd:rl',
     });
   }
   return _limiter;
+}
+
+function memoryLimitOk(ip: string): boolean {
+  const now = Date.now();
+  const arr = (hits.get(ip) ?? []).filter((t) => now - t < WINDOW_MS);
+  if (arr.length >= LIMIT) {
+    hits.set(ip, arr);
+    return false;
+  }
+  arr.push(now);
+  hits.set(ip, arr);
+  if (hits.size > 5000) hits.clear();
+  return true;
 }
 
 /**
@@ -56,6 +127,9 @@ function clientIp(req: Request): string {
 
 /** Renvoie une Response 429 si la limite est atteinte, sinon null. */
 export async function rateLimit(req: Request): Promise<Response | null> {
+  if (!redisConfigured()) {
+    return memoryLimitOk(clientIp(req)) ? null : fail(req, 429, 'too_many_requests');
+  }
   try {
     const { success } = await limiter().limit(clientIp(req));
     return success ? null : fail(req, 429, 'too_many_requests');

@@ -143,3 +143,7 @@ Branche `dev`, puis Pull Request vers `main`. Aucun push direct sur `main`, jama
 ---
 
 Jeu basé sur des données de marché. Pas un conseil d'achat ou de vente. Data by CoinGecko.
+
+### Fonctionnement sans variables d'environnement
+- Sans `COINGECKO_API_KEY`, le proxy utilise l'API publique CoinGecko sans clé (`https://api.coingecko.com/api/v3`, mêmes endpoints et paramètres). Avec la clé, il utilise `pro-api.coingecko.com`. La source est indiquée par le champ JSON `source` (`"pro"` ou `"public"`) et l'en-tête `x-data-source`.
+- Sans les variables Upstash, le cache est en mémoire par instance (niveau du jour figé à la première génération, marchés en cache 60 s) et la limite de débit est en mémoire. `GET /api/leaderboard` renvoie alors `{available:false}` et `POST /api/score` renvoie 503 `score_storage_unavailable`.

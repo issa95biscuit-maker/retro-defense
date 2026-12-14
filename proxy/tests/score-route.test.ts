@@ -30,7 +30,7 @@ const fakeRedis = {
 };
 jest.mock('../lib/http', () => {
   const actual = jest.requireActual('../lib/http');
-  return { ...actual, redis: () => fakeRedis, rateLimit: async () => null };
+  return { ...actual, redis: () => fakeRedis, rateLimit: async () => null, redisConfigured: () => true, cache: { get: async (k: string) => (await fakeRedis.get(k)), set: async () => 'OK' } };
 });
 
 import { POST } from '../api/score';
