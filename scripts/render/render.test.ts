@@ -12,7 +12,8 @@ import { levelLabels, ROBOT_NAMES, dateSeed } from '../../src/game/view'
 import { drawCockpit } from '../../src/render/drawCockpit'
 import { drawGame } from '../../src/render/drawGame'
 import { registerKill, resetFx } from '../../src/render/fx'
-import { computeBoardView } from '../../src/render/projection'
+import { computeBoardView, projectPoint } from '../../src/render/projection'
+import { resetCamera, triggerCamera } from '../../src/render/camera'
 import { colors, sizes } from '../../src/theme'
 import { initSkia, Skia, PaintStyle, matchFont } from './skia-shim'
 
@@ -50,7 +51,14 @@ function newSurface(): any {
 }
 const LABEL = 'Rendu hors appareil (moteur + dessin réels du jeu, CanvasKit) — captures téléphone à venir'
 
-function gameFrame(name: string, daily: DailyLevel, strat: 'good' | 'basic', seconds: number, seed: number): void {
+function gameFrame(
+  name: string,
+  daily: DailyLevel,
+  strat: 'good' | 'basic',
+  seconds: number,
+  seed: number,
+  extra: { quality?: 'high' | 'low'; bossCam?: boolean } = {},
+): void {
   const level = fromDailyLevel(daily)
   const s = playUntil(level, strat, seconds, seed)
   const labels = levelLabels(daily)
@@ -117,7 +125,15 @@ function gameFrame(name: string, daily: DailyLevel, strat: 'good' | 'basic', sec
   // série d'éliminations : particules, anneaux, « +10 », bannière COMBO
   for (const [i, a] of s.aliens.slice(0, 3).entries()) registerKill(1020 + i * 110, a.x + 0.5, a.lane, a.type, false)
   const bossSym = labels.boss ? 'RUG ' + labels.boss.symbol : null
-  drawGame(c, s, layout, 1300, { bossLabel: bossSym, selected: 'laser' })
+  c.clipRect(Skia.XYWHRect(0, 0, aw, ah), 1, true) // le canvas du jeu est découpé à sa vue, comme sur téléphone
+  resetCamera()
+  const boss = s.aliens.find((a) => a.type === 'boss')
+  if (extra.bossCam && boss) {
+    const f = { x: 0, y: 0, s: 0 }
+    projectPoint(layout, boss.x, boss.lane + 0.5, f)
+    triggerCamera('boss', 1300 - G.camera.boss.inMs, f.x, f.y)
+  }
+  drawGame(c, s, layout, 1300, { bossLabel: bossSym, selected: 'laser', quality: extra.quality ?? 'high' })
   c.restore()
   text(c, LABEL, G.hudWidth + 4, H - 4, 9, colors.textDim)
   save(surface, name)
@@ -174,6 +190,8 @@ test('rendu des images de documentation', async () => {
   const probe = simulate(fromDailyLevel(crash), 'good', 1)
   console.log('crash probe', probe.status, probe.seconds)
   gameFrame('game-boss-krach', crash, 'good', Number(process.env.T_BOSS ?? 175), 1)
+  gameFrame('game-niveau-du-jour-qualite-basse', real, 'good', Number(process.env.T_REAL ?? 100), 1, { quality: 'low' })
+  gameFrame('game-boss-arrivee', crash, 'good', Number(process.env.T_BOSS ?? 175), 1, { bossCam: true })
   cockpitFrame('cockpit', false)
   cockpitFrame('cockpit-boss', true)
   void dateSeed

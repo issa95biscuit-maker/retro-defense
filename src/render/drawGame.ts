@@ -477,7 +477,8 @@ function drawCombo(canvas: SkCanvas, v: BoardView, now: number): void {
   const text = comboText(n)
   const w = textWidth(f, F.comboBannerFont, text)
   canvas.save()
-  canvas.translate(v.width / 2, Math.max(v.horizonY - 6, F.comboBannerFont + 4))
+  // à droite du soleil, dans le ciel : ne masque ni le plateau ni le soleil
+  canvas.translate(v.width * 0.8, Math.max(v.horizonY - 6, F.comboBannerFont + 4))
   canvas.scale(pop, pop)
   const al = Math.min(Math.max(left * 2.2, 0), 1)
   canvas.drawText(text, -w / 2 + 2, 2, setPaint(p.fill, 'hpBack', al), f)

@@ -79,3 +79,12 @@ Dépose-les dans `docs/images/` (noms : `home.png`, `game.png`, `cockpit.png`, `
 - **Réglages des effets** : tous dans `sizes.game.fx` (`src/theme.ts`). Pools de taille fixe, aucune allocation par frame, tests dans `src/render/fx.test.ts`.
 - **Résultats / Classement** : score qui « tombe » avec compteur animé, record personnel local (★ NOUVEAU RECORD ★), podium or / argent / bronze, ligne « vous » encadrée, états chargement / hors ligne / vide avec bouton Réessayer, libellés d'accessibilité et retours haptiques (réglables).
 
+
+## Passe « studio » : 3D, cinématiques et son
+
+- **Plateau 3D** : caméra basse (fond du plateau à 78 %), horizon synthwave (soleil rayé, montagnes en parallaxe, sol néon qui défile), entités en volume triées par profondeur avec brouillard, ombres de contact, halo laser flouté, débris qui retombent et rebondissent, ondes de choc à plat sur le sol. Le toucher inverse exactement la projection et la caméra (`src/render/projection.ts`, `camera.ts`, tests).
+- **Boss** : soucoupe 3D (coque pleine + fil de fer qui tourne, sommets projetés à chaque image), sur le plateau et dans le Cockpit ; dolly caméra à son arrivée.
+- **Cinématiques** : push-in à chaque vague, recul et bascule à la victoire, glitch puis extinction cathodique à la défaite, logo 3D extrudé qui se révèle à l'accueil (Reanimated), parallaxe gyroscopique (qualité Haute).
+- **Son** : effets chiptune et boucle musicale de 36 s générés par `node scripts/audio/synth.js` (assets/audio, WAV), lus par expo-audio avec des lecteurs en pool ; réglages Son et Musique.
+- **Réglages** : Qualité graphique Haute / Basse (Basse coupe brouillard, halos, horizon animé, reflets ; volumes sur 1 couche ; moins de débris).
+- Direction artistique et budget de performance : `docs/DIRECTION_ARTISTIQUE.md`.
