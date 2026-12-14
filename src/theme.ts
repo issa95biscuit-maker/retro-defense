@@ -1,0 +1,269 @@
+/**
+ * theme.ts — toutes les couleurs et tailles de l'appli. Change ici, tout suit.
+ * Style : rétro néon (robots cyan / jaune / bleu, aliens rouge / violet / orange, boss doré).
+ */
+export const colors = {
+  bg: '#0A0716',
+  panel: '#150F2B',
+  panelBorder: '#3A2A6B',
+  text: '#F3EEFF',
+  textDim: '#9A8FC4',
+  accent: '#3DF2C3', // robots / actions
+  danger: '#FF4D6D', // aliens / baisses
+  warn: '#FFC24B', // boss / données périmées
+  up: '#3DF2C3',
+  down: '#FF4D6D',
+  button: '#3DF2C3',
+  buttonText: '#0B0E1A',
+  buttonDisabled: '#3A3358',
+  lane: '#110C24',
+  laneAlt: '#150F2D',
+  overlay: 'rgba(5, 6, 15, 0.82)',
+  cooldownMask: 'rgba(5, 6, 15, 0.7)',
+  selected: '#FFFFFF',
+  selectedBg: '#1E1542',
+  mineRow: 'rgba(255, 194, 75, 0.15)', // ma ligne au classement
+  switchTrackOff: '#39405E',
+
+  // identité rétro (néon sur violet nuit)
+  buttonEdge: '#16856A', // « tranche » 3D des boutons rétro
+  warnEdge: '#9A6A10',
+  ghostEdge: '#241A45',
+  magenta: '#FF4DD8', // titres, combos, accents arcade
+  magentaDim: '#7A2A6B',
+  gold: '#FFD84B', // 1re place, record
+  silver: '#C9D3F2', // 2e place
+  bronze: '#E08A4B', // 3e place
+  scanline: 'rgba(0, 0, 0, 0.16)', // lignes CRT, très discrètes
+  glowCyan: 'rgba(61, 242, 195, 0.55)',
+  glowMagenta: 'rgba(255, 77, 216, 0.55)',
+  hitFlash: '#FFFFFF',
+  ghost: '#3DF2C3', // cases libres quand on a choisi un robot
+  ghostBad: '#FF4D6D',
+  comboText: '#FF4DD8',
+  popupText: '#FFFFFF',
+
+  // scène 3D : ciel, horizon, sol, lumière
+  skyTop: '#05030D',
+  skyMid: '#1B0B3A',
+  skyHorizon: '#7A1F6E',
+  sun: '#FF8A3D',
+  sunTop: '#FFD84B',
+  mountain: '#140A2E',
+  mountainEdge: '#FF4DD8',
+  floor: '#0B0620',
+  floorGrid: '#7A2AB8',
+  fog: '#0A0716',
+  sideShade: '#000000', // faces latérales (à l'opposé de la lumière)
+  light: '#FFFFFF', // dégradé de la lumière principale (haut gauche)
+  specular: '#FFFFFF',
+  saucerHull: '#3A1A10',
+  saucerGlass: '#9FF7FF',
+  crt: '#000000',
+  crtLine: '#E8FFFF',
+  glitchA: '#FF4D6D',
+  glitchB: '#3DF2C3',
+
+  // grille
+  gridLine: '#3A2A6B',
+  baseLine: '#FF4D6D', // ligne de défense (x = 0)
+  spawnZone: '#241046',
+
+  // robots
+  generator: '#FFD84B',
+  laser: '#3DF2C3',
+  shield: '#5AA8FF',
+  robotBody: '#0F0A22',
+  laserBeam: '#7CFFE0',
+
+  // aliens
+  fast: '#FF4D6D',
+  tank: '#B25BFF',
+  flyer: '#FF8A3D',
+  boss: '#FFC24B',
+  alienBody: '#1A0C1E',
+  alienEye: '#FFFFFF',
+
+  // barres de vie
+  hpBack: '#05060F',
+  hpRobot: '#3DF2C3',
+  hpAlien: '#FF4D6D',
+
+  // effets
+  explosion: '#FFC24B',
+
+  // cockpit
+  cockpitSky: '#05060F',
+  cockpitSkyLow: '#140A2A',
+  cockpitGround: '#070A16',
+  cockpitGrid: '#3DF2C3',
+  cockpitHorizon: '#FF4DD8',
+  cockpitStar: '#E8ECFF',
+  cockpitDash: '#151A2E',
+  cockpitDashLine: '#3DF2C3',
+  crosshair: '#FFFFFF',
+} as const
+
+/** Police pixel (Press Start 2P, licence OFL : assets/fonts/OFL-PressStart2P.txt), chargée dans app/_layout.tsx. */
+export const fonts = { pixel: 'PressStart2P' } as const
+
+/** Échelle d'espacement (multiples de 4). */
+export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const
+
+export const sizes = {
+  /** Logo 3D extrudé de l'accueil (Reanimated). */
+  logo3d: {
+    revealMs: 1100,
+    swayMs: 2400,
+    swayDeg: 7,
+    tiltDeg: 10,
+    perspective: 600,
+    layersHigh: 6,
+    layersLow: 2,
+    stepPx: 1.2,
+    parallaxPx: 10,
+  },
+  /** Micro-interactions 3D de l'interface. */
+  ui3d: { pressTiltDeg: 10, perspective: 500, flipMs: 420, flipStaggerMs: 70, rowStaggerMs: 40, rowStaggerMax: 12 },
+  radius: 10,
+  pad: 12,
+  gap: 10,
+  font: { xs: 11, sm: 13, md: 15, lg: 20, xl: 28, xxl: 40 },
+  /** Tailles de la police pixel (large : 1 caractère = 1 em). */
+  pixel: { xs: 8, sm: 10, md: 12, lg: 16, xl: 22, xxl: 30, logo: 34 },
+  /** Effet écran cathodique : espacement et épaisseur des lignes. */
+  scanline: { gap: 3, width: 1 },
+  /** Lueur des titres (textShadow). */
+  glowRadius: 8,
+  border: 2,
+  /** Épaisseur de la « tranche » 3D des boutons. */
+  edge: 4,
+  buttonHeight: 48,
+
+  /** Écran de jeu (paysage). */
+  game: {
+    topBarHeight: 44,
+    hudWidth: 132,
+    paletteItemHeight: 64,
+    smallButtonHeight: 34,
+    smallButtonMinWidth: 56,
+    /** Marge à droite de la grille (en cases) pour voir les aliens arriver (spawn à x = 9,5). */
+    spawnMarginCells: 0.75,
+    gridLineWidth: 1,
+    baseLineWidth: 3,
+    /** Échelle des formes (1 = une case). */
+    robotScale: 1,
+    alienScale: 0.9,
+    bossScale: 1.7,
+    /** Les Volants sont dessinés plus haut dans la case (fraction de case). */
+    flyerLift: 0.18,
+    strokeWidth: 2,
+    hpBarHeight: 4,
+    hpBarWidth: 0.7, // fraction de case
+    hpBarOffset: 0.44, // fraction de case au-dessus du centre
+    beamWidth: 3,
+    beamGlowWidth: 9,
+    beamGlowAlpha: 0.25,
+    fillAlpha: 0.35,
+    explosionMaxRadius: 0.55, // fraction de case
+    explosionDurationMs: 380,
+    explosionPool: 24,
+    bossFontSize: 12,
+    longPressMs: 380,
+    toastMs: 1400,
+    bannerMs: 2200,
+    endDelayMs: 1300,
+    /** Plateau en perspective (caméra basse) et volumes. */
+    view: {
+      topScale: 0.78, // fond du plateau = 78 % de l'avant
+      horizonFrac: 0.16,
+      bottomPadCells: 0.22,
+      standLift: 0.1, // les entités se tiennent au-dessus du sol (cases)
+      fogAlpha: 0.07, // brouillard cumulé par couloir (Haute)
+      extrudeX: 0.05, // profondeur des faces latérales (cases), à l'opposé de la lumière
+      extrudeY: 0.045,
+      layersHigh: 3,
+      layersLow: 1,
+      sideAlpha: 0.5,
+      lightAlpha: 0.32,
+      specularAlpha: 0.75,
+      specularRadius: 0.035, // fraction de l'échelle de l'entité
+      glowSigma: 3.5, // flou du halo laser (Haute)
+      horizonLines: 9,
+      horizonVLines: 22,
+      horizonScrollPerSec: 0.35,
+      sunRadiusFrac: 0.11,
+      mountainSwayPx: 6,
+      lowParticleFactor: 0.4,
+    },
+    /** Caméra cinématique : zooms en % et durées en ms (voir docs/DIRECTION_ARTISTIQUE.md). */
+    camera: {
+      wave: { zoom: 1.05, inMs: 320, holdMs: 180, outMs: 400 },
+      boss: { zoom: 1.22, inMs: 450, holdMs: 350, outMs: 700 },
+      victory: { zoom: 0.94, inMs: 1200, holdMs: 0, outMs: 0 },
+      victoryTiltDeg: 2.5,
+      victorySwayMs: 520,
+      crtMs: 900,
+    },
+    /** Soucoupe 3D du boss. */
+    saucer: { spinPerSec: 1.1, tiltDeg: 22, segments: 16, focal: 3.2, wireAlpha: 0.9, backWireAlpha: 0.22 },
+    /** « Game feel » : tous les réglages des effets (60 fps : pools fixes, aucun objet créé par frame). */
+    fx: {
+      flashMs: 90, // éclair blanc quand une cible encaisse
+      flashRetriggerMs: 190, // les lasers touchent chaque tick : on limite à un éclair toutes les ~190 ms
+      popInMs: 260, // apparition d'un robot (rebond)
+      popOvershoot: 1.7,
+      particlePool: 128,
+      killParticles: 10,
+      bossParticles: 44,
+      placeParticles: 7,
+      victoryParticles: 40,
+      particleLifeMs: 560,
+      particleSpeed: 2.8, // cases par seconde
+      particleGravity: 4.2, // cases par seconde²
+      particleRadius: 2.6, // px
+      ringPool: 28,
+      popupPool: 20,
+      popupMs: 850,
+      popupRise: 0.9, // cases
+      popupFont: 15,
+      comboWindowMs: 2600, // une série continue si on élimine un alien dans ce délai
+      comboMinShow: 2,
+      comboBannerFont: 26,
+      comboPopMs: 260,
+      shakeRobotLost: { amp: 4, ms: 240 },
+      shakeBossSpawn: { amp: 7, ms: 600 },
+      shakeBossKill: { amp: 11, ms: 800 },
+      shakeDefeat: { amp: 9, ms: 700 },
+      idleBobCells: 0.018,
+      idleBobMs: 1100,
+      recoilCells: 0.07,
+      recoilMs: 150,
+      muzzleRadius: 0.1, // cases
+      speedLines: 3,
+      flapHz: 9, // battement d'ailes du Volant
+      flapAmount: 0.22,
+      bossAuraAlpha: 0.35,
+      ghostAlpha: 0.2,
+      ghostPulseMs: 700,
+    },
+    /** Durée max d'une frame pour le pas de simulation (après une mise en arrière-plan). */
+    maxFrameMs: 250,
+  },
+
+  /** Mode Cockpit. */
+  cockpit: {
+    gridVerticalLines: 14,
+    gridHorizontalLines: 10,
+    gridScrollPerSec: 0.9,
+    gridLineWidth: 1.5,
+    horizonLineWidth: 2,
+    stars: 60,
+    starRadius: 1.2,
+    strokeWidth: 2,
+    dashHeight: 0.16, // fraction de la hauteur
+    crosshairSize: 18,
+    crosshairMs: 220,
+    hudFont: 18,
+  },
+} as const

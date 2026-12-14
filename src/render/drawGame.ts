@@ -1,0 +1,527 @@
+import { Skia, TileMode, type SkCanvas, type SkMatrix, type SkPath, type SkShader } from '@shopify/react-native-skia'
+import { GAME_CONFIG } from '@/src/game/config'
+import { cooldownRemainingMs } from '@/src/game/engine'
+import type { Alien, AlienType, GameState, Robot, RobotType } from '@/src/game/types'
+import { laserTarget } from '@/src/game/view'
+import type { Quality } from '@/src/settings'
+import { colors, sizes } from '@/src/theme'
+import { cameraAt, crtProgress, type CameraPose } from './camera'
+import { drawSaucer } from './drawSaucer'
+import {
+  comboText,
+  currentStreak,
+  flashAlpha,
+  particleAt,
+  particles,
+  popScale,
+  popupProgress,
+  popups,
+  rings,
+  shakeOffset,
+  streak,
+  sweepTracked,
+  track,
+} from './fx'
+import { projectPoint, type BoardView } from './projection'
+import {
+  drawVolume,
+  fillShape,
+  flashShape,
+  getFont,
+  getPaints,
+  getShapes,
+  setPaint,
+  textWidth,
+  type ColorKey,
+} from './skiaKit'
+
+/**
+ * Rendu du plateau en 3D (caméra basse) dans un SkCanvas, enregistré dans une SkPicture à chaque image :
+ * ciel + horizon néon (parallaxe), sol en perspective (matrice 3×3 précalculée), entités en volume triées
+ * par profondeur (couloir du fond d'abord) avec brouillard, ombres de contact, débris 3D, caméra cinématique.
+ * Aucune allocation par image : matrices, dégradés et chemins sont créés une fois par taille d'écran.
+ * Règles visuelles : docs/DIRECTION_ARTISTIQUE.md ; réglages : sizes.game (theme.ts).
+ */
+const G = sizes.game
+const F = G.fx
+const V = G.view
+const TAU = Math.PI * 2
+
+const ROBOT_COLOR: Record<RobotType, ColorKey> = { generator: 'generator', laser: 'laser', shield: 'shield' }
+const ALIEN_COLOR: Record<AlienType, ColorKey> = { fast: 'fast', tank: 'tank', flyer: 'flyer', boss: 'boss' }
+const ALIEN_ID_OFFSET = 1_000_000
+
+export interface DrawGameOptions {
+  /** Libellé affiché sur le boss (ex. « RUG BONK »). */
+  bossLabel: string | null
+  /** Robot choisi dans la palette : les cases libres s'illuminent (vert = posable, rouge = pas maintenant). */
+  selected?: RobotType | null
+  /** 'low' coupe brouillard, halos, horizon animé, reflets, et réduit les volumes à une couche. */
+  quality?: Quality
+}
+
+// ------------------------------------------------------------------ ressources par taille d'écran
+let cachedView: BoardView | null = null
+let floorMatrix: SkMatrix | null = null
+let skyShader: SkShader | null = null
+let mountains: SkPath | null = null
+
+function prepare(v: BoardView): void {
+  if (v === cachedView) return
+  cachedView = v
+  floorMatrix = Skia.Matrix(v.m)
+  skyShader = Skia.Shader.MakeLinearGradient(
+    Skia.Point(0, 0),
+    Skia.Point(0, Math.max(v.horizonY, 1)),
+    [Skia.Color(colors.skyTop), Skia.Color(colors.skyMid), Skia.Color(colors.skyHorizon)],
+    [0, 0.6, 1],
+    TileMode.Clamp,
+  )
+  // montagnes en dents de scie (graine fixe)
+  const b = Skia.PathBuilder.Make()
+  const hy = v.horizonY
+  b.moveTo(-20, hy)
+  let seed = 7
+  for (let x = -20; x <= v.width + 40; x += 34) {
+    seed = (Math.imul(seed, 1103515245) + 12345) >>> 0
+    const peak = hy - (0.25 + (seed / 4294967296) * 0.55) * hy * 0.55
+    b.lineTo(x + 17, peak)
+    b.lineTo(x + 34, hy - hy * 0.06)
+  }
+  b.lineTo(v.width + 40, hy)
+  b.close()
+  mountains = b.detach()
+}
+
+// ------------------------------------------------------------------ état réutilisé (aucune allocation)
+let frameNo = 0
+let occupancy = new Uint8Array(0)
+const shake = { x: 0, y: 0 }
+const pose: CameraPose = { zoom: 1, fx: 0, fy: 0, rot: 0 }
+const P = { x: 0, y: 0, s: 0 }
+const Q = { x: 0, y: 0, s: 0 }
+const pt = { x: 0, y: 0, h: 0, alpha: 0 }
+
+export function drawGame(canvas: SkCanvas, s: GameState, v: BoardView, now: number, opts: DrawGameOptions): void {
+  const c0 = v.frontCell
+  if (!(c0 > 0)) return
+  const hi = opts.quality !== 'low'
+  const layers = hi ? V.layersHigh : V.layersLow
+  prepare(v)
+  frameNo++
+  const p = getPaints()
+
+  canvas.save()
+  if (shakeOffset(now, shake)) canvas.translate(shake.x, shake.y)
+  cameraAt(now, pose)
+  if (pose.zoom !== 1 || pose.rot !== 0) {
+    canvas.translate(pose.fx, pose.fy)
+    canvas.scale(pose.zoom, pose.zoom)
+    if (pose.rot !== 0) canvas.rotate(pose.rot, 0, 0)
+    canvas.translate(-pose.fx, -pose.fy)
+  }
+
+  drawSky(canvas, v, now, hi)
+  drawFloor(canvas, s, v, now, opts.selected ?? null)
+
+  // entités : couloir du fond (0) vers l'avant, pour un tri en profondeur correct
+  const boldFont = opts.bossLabel ? getFont(G.bossFontSize) : null
+  for (let lane = 0; lane < v.lanes; lane++) {
+    for (const r of s.robots) if (r.lane === lane) drawRobot(canvas, s, r, v, now, layers, hi)
+    for (const r of s.robots) if (r.lane === lane && r.type === 'laser') drawBeam(canvas, s, r, v, now, hi)
+    for (const a of s.aliens) if (a.lane === lane) drawAlien(canvas, a, v, now, layers, hi, opts.bossLabel, boldFont)
+    if (hi && lane < v.lanes - 1) {
+      // brouillard cumulé : les couloirs déjà dessinés (plus loin) s'estompent un peu plus à chaque rang
+      projectPoint(v, 0, lane + 1, Q)
+      fillShape(canvas, getShapes().unitRect, 0, v.horizonY, v.width, Q.y - v.horizonY, 'fog', V.fogAlpha)
+    }
+  }
+  if ((frameNo & 31) === 0) sweepTracked(frameNo)
+
+  drawFx(canvas, v, now)
+  canvas.restore()
+
+  drawCombo(canvas, v, now)
+  drawCrt(canvas, v, now)
+  void p
+}
+
+// ------------------------------------------------------------------ décor
+function drawSky(canvas: SkCanvas, v: BoardView, now: number, hi: boolean): void {
+  const p = getPaints()
+  const sh = getShapes()
+  const hy = v.horizonY
+  const w = v.width
+  if (skyShader) {
+    p.fill.setShader(skyShader)
+    p.fill.setAlphaf(1)
+    canvas.save()
+    canvas.translate(0, 0)
+    canvas.scale(w, hy)
+    canvas.drawPath(sh.unitRect, p.fill)
+    canvas.restore()
+    p.fill.setShader(null)
+  }
+  // soleil synthwave rayé, à moitié sous l'horizon
+  const R = v.height * V.sunRadiusFrac
+  canvas.drawCircle(w / 2, hy, R, setPaint(p.fill, 'sun', 0.9))
+  canvas.drawCircle(w / 2, hy - R * 0.25, R * 0.72, setPaint(p.fill, 'sunTop', 0.55))
+  for (let i = 0; i < 4; i++) {
+    const yy = hy - R * (0.12 + i * 0.2)
+    fillShape(canvas, sh.unitRect, w / 2 - R, yy, R * 2, 1.5 + i * 0.8, 'skyHorizon', 1)
+  }
+  // montagnes (légère parallaxe)
+  if (mountains) {
+    const sway = hi ? Math.sin(now / 4000) * V.mountainSwayPx : 0
+    canvas.save()
+    canvas.translate(sway, 0)
+    canvas.drawPath(mountains, setPaint(p.fill, 'mountain', 1))
+    p.stroke.setStrokeWidth(1.2)
+    canvas.drawPath(mountains, setPaint(p.stroke, 'mountainEdge', 0.55))
+    canvas.restore()
+  }
+  // sol lointain + grille néon qui défile (parallaxe derrière le plateau)
+  fillShape(canvas, sh.unitRect, 0, hy, w, v.height - hy, 'floor', 1)
+  p.line.setStrokeWidth(1)
+  const nv = V.horizonVLines
+  setPaint(p.line, 'floorGrid', 0.35)
+  for (let i = 0; i <= nv; i++) {
+    const bx = ((i / nv) * 3 - 1) * w
+    canvas.drawLine(w / 2, hy, bx, v.height, p.line)
+  }
+  const phase = hi ? ((now / 1000) * V.horizonScrollPerSec) % 1 : 0
+  const nh = V.horizonLines
+  for (let i = 0; i < nh; i++) {
+    const f = (i + phase) / nh
+    const y = hy + (v.height - hy) * f * f
+    setPaint(p.line, 'floorGrid', 0.12 + 0.4 * f)
+    canvas.drawLine(0, y, w, y, p.line)
+  }
+  // ligne d'horizon lumineuse
+  p.line.setStrokeWidth(2)
+  setPaint(p.line, 'mountainEdge', 0.9)
+  canvas.drawLine(0, hy, w, hy, p.line)
+}
+
+function drawFloor(canvas: SkCanvas, s: GameState, v: BoardView, now: number, selected: RobotType | null): void {
+  if (!floorMatrix) return
+  const p = getPaints()
+  const sh = getShapes()
+  const k = 1 / v.frontCell // 1 px écran (au premier rang) en unités « case »
+  canvas.save()
+  canvas.concat(floorMatrix)
+  for (let lane = 0; lane < v.lanes; lane++) {
+    fillShape(canvas, sh.unitRect, 0, lane, v.cols, 1, lane % 2 === 0 ? 'lane' : 'laneAlt', 0.96)
+  }
+  fillShape(canvas, sh.unitRect, v.cols, 0, v.span - v.cols, v.lanes, 'spawnZone', 0.7)
+  p.line.setStrokeWidth(G.gridLineWidth * k)
+  setPaint(p.line, 'gridLine', 0.7)
+  for (let col = 1; col < v.cols; col++) canvas.drawLine(col, 0, col, v.lanes, p.line)
+  for (let lane = 1; lane < v.lanes; lane++) canvas.drawLine(0, lane, v.cols, lane, p.line)
+  // bord du plateau
+  p.stroke.setStrokeWidth(2 * k)
+  canvas.drawRect(Skia.XYWHRect(0, 0, v.span, v.lanes), setPaint(p.stroke, 'floorGrid', 0.8))
+  // ligne de défense, pulse + halo
+  const pulse = 0.6 + 0.4 * Math.sin(now / 300)
+  p.line.setStrokeWidth(G.baseLineWidth * 3.5 * k)
+  setPaint(p.line, 'baseLine', pulse * 0.2)
+  canvas.drawLine(0, 0, 0, v.lanes, p.line)
+  p.line.setStrokeWidth(G.baseLineWidth * k)
+  setPaint(p.line, 'baseLine', pulse)
+  canvas.drawLine(0, 0, 0, v.lanes, p.line)
+  if (selected && s.status === 'playing') drawPlacementGhosts(canvas, s, v, now, selected)
+  canvas.restore()
+}
+
+/** Cases libres : pastilles pulsées (vert = on peut poser maintenant, rouge = énergie ou recharge insuffisante). */
+function drawPlacementGhosts(canvas: SkCanvas, s: GameState, v: BoardView, now: number, type: RobotType): void {
+  const sh = getShapes()
+  const need = v.lanes * v.cols
+  if (occupancy.length !== need) occupancy = new Uint8Array(need)
+  else occupancy.fill(0)
+  for (const r of s.robots) {
+    const i = r.lane * v.cols + r.col
+    if (i >= 0 && i < need) occupancy[i] = 1
+  }
+  const ok = s.energy >= GAME_CONFIG.robots[type].cost && cooldownRemainingMs(s, type) <= 0
+  const color: ColorKey = ok ? 'ghost' : 'ghostBad'
+  const a = F.ghostAlpha * (0.55 + 0.45 * Math.sin((now / F.ghostPulseMs) * TAU))
+  const inset = 0.07
+  for (let lane = 0; lane < v.lanes; lane++) {
+    for (let col = 0; col < v.cols; col++) {
+      if (occupancy[lane * v.cols + col]) continue
+      fillShape(canvas, sh.unitRect, col + inset, lane + inset, 1 - 2 * inset, 1 - 2 * inset, color, a)
+    }
+  }
+}
+
+// ------------------------------------------------------------------ entités
+function shadow(canvas: SkCanvas, x: number, y: number, cs: number, w: number, hi: boolean): void {
+  const sh = getShapes()
+  if (hi) fillShape(canvas, sh.ring, x, y, cs * w * 1.35, cs * w * 0.42, 'hpBack', 0.22)
+  fillShape(canvas, sh.ring, x, y, cs * w, cs * w * 0.3, 'hpBack', 0.5)
+}
+
+function drawRobot(canvas: SkCanvas, s: GameState, r: Robot, v: BoardView, now: number, layers: number, hi: boolean) {
+  const p = getPaints()
+  const sh = getShapes()
+  const tr = track(r.id, r.hp, now, frameNo)
+  projectPoint(v, r.col + 0.5, r.lane + 0.5, P)
+  const cs = P.s
+  const color = ROBOT_COLOR[r.type]
+  const pop = popScale(tr, now)
+  const scale = cs * G.robotScale * pop
+  const bob = Math.sin((now / F.idleBobMs) * TAU + r.id) * F.idleBobCells * cs
+  const x = P.x
+  const y = P.y - V.standLift * cs + bob
+  const fl = flashAlpha(tr, now)
+  const stroke = G.strokeWidth
+  shadow(canvas, x, P.y + 0.3 * cs, cs, 0.32 * pop, hi)
+  if (r.type === 'generator') {
+    drawVolume(canvas, sh.generator, x, y, scale, color, stroke, layers, hi)
+    fillShape(canvas, sh.generatorCore, x, y, scale, scale, color, 0.55 + 0.45 * Math.sin(now / 250 + r.id))
+    if (fl > 0) flashShape(canvas, sh.generator, x, y, scale, fl * 0.8)
+  } else if (r.type === 'laser') {
+    let kick = 0
+    let muzzle = 0
+    if (laserTarget(s, r) !== null) {
+      const phase = ((now + r.id * 37) % F.recoilMs) / F.recoilMs
+      kick = (1 - phase) * F.recoilCells * cs
+      muzzle = phase < 0.45 ? 1 - phase / 0.45 : 0
+    }
+    const rx = x - kick
+    drawVolume(canvas, sh.laser, rx, y, scale, color, stroke, layers, hi)
+    fillShape(canvas, sh.laserEye, rx, y, scale, scale, color, 1)
+    if (muzzle > 0) {
+      const mr = cs * F.muzzleRadius * (0.6 + 0.8 * muzzle)
+      canvas.drawCircle(rx + 0.42 * scale, y - 0.02 * scale, mr, setPaint(p.fill, 'laserBeam', muzzle))
+      canvas.drawCircle(rx + 0.42 * scale, y - 0.02 * scale, mr * 0.5, setPaint(p.fill, 'hitFlash', muzzle))
+    }
+    if (fl > 0) flashShape(canvas, sh.laser, rx, y, scale, fl * 0.8)
+  } else {
+    drawVolume(canvas, sh.shield, x, y, scale, color, stroke, layers, hi)
+    drawShapeMarks(canvas, x, y, scale, color)
+    const shine = (now / 1400 + r.id * 0.17) % 1
+    p.line.setStrokeWidth(2)
+    setPaint(p.line, 'hitFlash', 0.35 * Math.sin(shine * Math.PI))
+    canvas.drawLine(
+      x - 0.14 * scale,
+      y + (0.36 - shine * 0.72) * scale,
+      x + 0.14 * scale,
+      y + (0.2 - shine * 0.72) * scale,
+      p.line,
+    )
+    if (fl > 0) flashShape(canvas, sh.shield, x, y, scale, fl * 0.8)
+  }
+  if (r.hp < r.maxHp) hpBar(canvas, x, y, cs, r.hp / r.maxHp, 'hpRobot')
+}
+
+function drawShapeMarks(canvas: SkCanvas, x: number, y: number, scale: number, color: ColorKey): void {
+  const p = getPaints()
+  const sh = getShapes()
+  canvas.save()
+  canvas.translate(x, y)
+  canvas.scale(scale, scale)
+  p.stroke.setStrokeWidth((G.strokeWidth * 0.75) / scale)
+  canvas.drawPath(sh.shieldMarks, setPaint(p.stroke, color, 1))
+  canvas.restore()
+}
+
+function drawBeam(canvas: SkCanvas, s: GameState, r: Robot, v: BoardView, now: number, hi: boolean): void {
+  const t = laserTarget(s, r)
+  if (!t) return
+  const p = getPaints()
+  projectPoint(v, r.col + 0.9, r.lane + 0.5, P)
+  projectPoint(v, t.x, r.lane + 0.5, Q)
+  const y0 = P.y - V.standLift * P.s - 0.02 * P.s
+  const y1 = Q.y - V.standLift * Q.s - 0.02 * Q.s
+  const flicker = 0.75 + 0.25 * Math.sin(now / 40)
+  if (hi) {
+    p.glow.setStrokeWidth(G.beamGlowWidth)
+    canvas.drawLine(P.x, y0, Q.x, y1, setPaint(p.glow, 'laserBeam', 0.7 * flicker))
+  } else {
+    p.line.setStrokeWidth(G.beamGlowWidth)
+    canvas.drawLine(P.x, y0, Q.x, y1, setPaint(p.line, 'laserBeam', G.beamGlowAlpha * flicker))
+  }
+  p.line.setStrokeWidth(G.beamWidth)
+  canvas.drawLine(P.x, y0, Q.x, y1, setPaint(p.line, 'laserBeam', flicker))
+  p.line.setStrokeWidth(1)
+  canvas.drawLine(P.x, y0, Q.x, y1, setPaint(p.line, 'hitFlash', 0.7 * flicker))
+  canvas.drawCircle(Q.x, y1, Q.s * 0.07 * (0.7 + 0.6 * flicker), setPaint(p.fill, 'hitFlash', 0.85))
+}
+
+function drawAlien(
+  canvas: SkCanvas,
+  a: Alien,
+  v: BoardView,
+  now: number,
+  layers: number,
+  hi: boolean,
+  bossLabel: string | null,
+  font: ReturnType<typeof getFont>,
+): void {
+  const p = getPaints()
+  const sh = getShapes()
+  const tr = track(ALIEN_ID_OFFSET + a.id, a.hp, now, frameNo)
+  const fl = flashAlpha(tr, now)
+  projectPoint(v, a.x, a.lane + 0.5, P)
+  const cs = P.s
+  const x = P.x
+  const floorY = P.y
+  let y = floorY - V.standLift * cs
+  const color = ALIEN_COLOR[a.type]
+  const pop = popScale(tr, now)
+  let scale = cs * G.alienScale * pop
+  const stroke = G.strokeWidth
+  if (a.type === 'boss') {
+    scale = cs * G.bossScale * 0.55 * pop
+    const bob = Math.sin(now / 260 + a.id) * 0.05 * cs
+    shadow(canvas, x, floorY + 0.3 * cs, cs, 0.75, hi)
+    y = floorY - 0.45 * cs + bob
+    drawSaucer(canvas, x, y, scale, now, hi, fl)
+    if (font && bossLabel) {
+      canvas.drawText(bossLabel, x - scale * 0.6, y - scale * 0.75, setPaint(p.fill, 'boss', 1), font)
+    }
+    if (a.hp < a.maxHp) hpBar(canvas, x, y - scale * 0.35, cs * 1.6, a.hp / a.maxHp, 'hpAlien')
+    return
+  }
+  if (a.type === 'flyer') {
+    const flap = 1 + F.flapAmount * Math.sin((now / 1000) * F.flapHz * TAU + a.id)
+    const bob = Math.sin(now / 200 + a.id) * 0.04 * cs
+    shadow(canvas, x, floorY + 0.3 * cs, cs, 0.2, hi)
+    y -= G.flyerLift * cs - bob
+    drawVolume(canvas, sh.flyer, x, y, scale, color, stroke, layers, hi, flap)
+    fillShape(canvas, sh.flyerEye, x, y, scale, scale, 'alienEye', 1)
+    if (fl > 0) flashShape(canvas, sh.flyer, x, y, scale, fl * 0.8, flap)
+  } else if (a.type === 'tank') {
+    const stomp = Math.abs(Math.sin(now / 420 + a.id)) * 0.035 * cs
+    shadow(canvas, x, floorY + 0.3 * cs, cs, 0.36, hi)
+    y -= stomp
+    drawVolume(canvas, sh.tank, x, y, scale, color, stroke * 1.6, layers, hi)
+    fillShape(canvas, sh.tankEyes, x, y, scale, scale, 'alienEye', 0.9)
+    if (fl > 0) flashShape(canvas, sh.tank, x, y, scale, fl * 0.8)
+  } else {
+    const bob = Math.sin(now / 90 + a.id) * 0.04 * cs
+    p.line.setStrokeWidth(2)
+    for (let i = 0; i < F.speedLines; i++) {
+      const k = (now / 160 + i * 0.37 + a.id * 0.11) % 1
+      const ly = y + (i - (F.speedLines - 1) / 2) * 0.11 * cs
+      setPaint(p.line, color, 0.5 * (1 - k))
+      canvas.drawLine(x + (0.3 + k * 0.1) * cs, ly, x + (0.45 + k * 0.4) * cs, ly, p.line)
+    }
+    shadow(canvas, x, floorY + 0.3 * cs, cs, 0.2, hi)
+    y += bob
+    drawVolume(canvas, sh.fast, x, y, scale, color, stroke, layers, hi)
+    fillShape(canvas, sh.fastEyes, x, y, scale, scale, 'alienEye', 1)
+    if (fl > 0) flashShape(canvas, sh.fast, x, y, scale, fl * 0.8)
+  }
+  if (a.hp < a.maxHp) hpBar(canvas, x, y, cs, a.hp / a.maxHp, 'hpAlien')
+}
+
+// ------------------------------------------------------------------ effets
+function drawFx(canvas: SkCanvas, v: BoardView, now: number): void {
+  const p = getPaints()
+  const sh = getShapes()
+  // ondes de choc à plat sur le sol (ellipses en perspective)
+  for (const f of rings) {
+    if (!f.active) continue
+    const age = (now - f.start) / G.explosionDurationMs
+    if (age >= 1 || age < 0) {
+      f.active = false
+      continue
+    }
+    projectPoint(v, f.x, f.y, P)
+    const radius = P.s * G.explosionMaxRadius * (f.big ? 2 : 1) * (0.3 + 0.7 * age)
+    canvas.save()
+    canvas.translate(P.x, P.y - V.standLift * P.s)
+    canvas.scale(radius, radius * 0.5)
+    p.stroke.setStrokeWidth((G.strokeWidth * 2) / radius)
+    canvas.drawPath(sh.ring, setPaint(p.stroke, f.color, 1 - age))
+    if (age < 0.35) canvas.drawPath(sh.ring, setPaint(p.fill, 'hitFlash', (0.35 - age) * 1.4))
+    canvas.restore()
+  }
+  // débris 3D : position au sol projetée, hauteur soustraite à l'écran, ombre au sol
+  for (const q of particles) {
+    if (!particleAt(q, now, pt)) continue
+    projectPoint(v, pt.x, pt.y, P)
+    const depth = P.s / v.frontCell
+    const r = q.radius * depth * (0.4 + 0.6 * pt.alpha)
+    if (pt.h < 0.6) canvas.drawCircle(P.x, P.y, r * 0.8, setPaint(p.fill, 'hpBack', 0.35 * pt.alpha))
+    canvas.drawCircle(P.x, P.y - pt.h * P.s, r, setPaint(p.fill, q.color, pt.alpha))
+  }
+  // popups de score
+  for (const q of popups) {
+    const k = popupProgress(q, now)
+    if (k < 0) continue
+    const f = getFont(q.size)
+    if (!f) continue
+    projectPoint(v, q.x, q.y, P)
+    const w = textWidth(f, q.size, q.text)
+    const px = P.x - w / 2
+    const py = P.y - (V.standLift + F.popupRise * k) * P.s
+    const a = k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3
+    canvas.drawText(q.text, px + 1, py + 1, setPaint(p.fill, 'hpBack', a), f)
+    canvas.drawText(q.text, px, py, setPaint(p.fill, q.color, a), f)
+  }
+}
+
+function drawCombo(canvas: SkCanvas, v: BoardView, now: number): void {
+  const n = currentStreak(now)
+  if (n < F.comboMinShow) return
+  const f = getFont(F.comboBannerFont)
+  if (!f) return
+  const p = getPaints()
+  const age = now - streak.bannerAt
+  const left = 1 - (now - streak.lastKillAt) / F.comboWindowMs
+  const pop = age < F.comboPopMs ? 1 + 0.45 * (1 - age / F.comboPopMs) : 1
+  const text = comboText(n)
+  const w = textWidth(f, F.comboBannerFont, text)
+  canvas.save()
+  // à droite du soleil, dans le ciel : ne masque ni le plateau ni le soleil
+  canvas.translate(v.width * 0.8, Math.max(v.horizonY - 6, F.comboBannerFont + 4))
+  canvas.scale(pop, pop)
+  const al = Math.min(Math.max(left * 2.2, 0), 1)
+  canvas.drawText(text, -w / 2 + 2, 2, setPaint(p.fill, 'hpBack', al), f)
+  canvas.drawText(text, -w / 2, 0, setPaint(p.fill, 'comboText', al), f)
+  canvas.restore()
+}
+
+/** Défaite : glitch puis extinction cathodique (l'image se replie en une ligne, puis un point). */
+function drawCrt(canvas: SkCanvas, v: BoardView, now: number): void {
+  const t = crtProgress(now)
+  if (t < 0) return
+  const sh = getShapes()
+  const p = getPaints()
+  const w = v.width
+  const h = v.height
+  if (t < 0.35) {
+    const tick = Math.floor(now / 45)
+    for (let i = 0; i < 5; i++) {
+      const y = (((i * 97 + tick * 53) % 100) / 100) * h
+      const bh = 3 + ((i * 31 + tick * 17) % 9)
+      const dx = (((i * 13 + tick * 7) % 11) - 5) * 3
+      fillShape(canvas, sh.unitRect, dx, y, w, bh, i % 2 ? 'glitchA' : 'glitchB', 0.35)
+    }
+    return
+  }
+  const k = (t - 0.35) / 0.65
+  const e = 1 - (1 - k) * (1 - k)
+  const open = (h / 2) * (1 - Math.min(e * 1.25, 1))
+  fillShape(canvas, sh.unitRect, 0, 0, w, h / 2 - open, 'crt', 1)
+  fillShape(canvas, sh.unitRect, 0, h / 2 + open, w, h / 2 - open, 'crt', 1)
+  if (e > 0.7) {
+    const lw = w * Math.max(1 - (e - 0.7) / 0.3, 0.02)
+    p.line.setStrokeWidth(2)
+    canvas.drawLine(w / 2 - lw / 2, h / 2, w / 2 + lw / 2, h / 2, setPaint(p.line, 'crtLine', 1))
+    canvas.drawCircle(w / 2, h / 2, 2.5, setPaint(p.fill, 'crtLine', 1))
+  }
+}
+
+function hpBar(canvas: SkCanvas, x: number, y: number, c: number, ratio: number, color: ColorKey): void {
+  const sh = getShapes()
+  const w = c * G.hpBarWidth
+  const left = x - w / 2
+  const top = y - c * G.hpBarOffset
+  fillShape(canvas, sh.unitRect, left, top, w, G.hpBarHeight, 'hpBack', 0.9)
+  fillShape(canvas, sh.unitRect, left, top, w * Math.min(Math.max(ratio, 0), 1), G.hpBarHeight, color, 1)
+}

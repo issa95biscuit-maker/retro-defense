@@ -1,0 +1,173 @@
+import { GAME_CONFIG } from './config'
+import { fmtPct } from './format'
+import type { DailyLevel, TokenInfo } from './level-types'
+import type { Alien, GameConfig, GameState, Robot, RobotType } from './types'
+
+/**
+ * Helpers PURS pour l'interface (étiquettes, score détaillé, graine du jour, cible des lasers).
+ * Aucune dépendance React / Skia : testés avec Jest.
+ */
+
+/** Le bouton Cockpit se débloque quand cette vague a commencé (ou à l'apparition du boss). */
+export const COCKPIT_UNLOCK_WAVE = 2
+
+export interface TokenLabel {
+  symbol: string
+  /** « +12.34 % » ou « n/d » (jamais 0 inventé). */
+  pct: string
+  /** true = baisse (rouge), false = hausse (vert), null = inconnu. */
+  down: boolean | null
+}
+
+export interface LevelLabels {
+  /** Une étiquette par vague (même index que les vagues du moteur). */
+  waves: (TokenLabel | null)[]
+  robots: Record<RobotType, TokenLabel | null>
+  boss: TokenLabel | null
+}
+
+export const EMPTY_LABELS: LevelLabels = {
+  waves: [],
+  robots: { generator: null, laser: null, shield: null },
+  boss: null,
+}
+
+export function tokenLabel(t: TokenInfo | null | undefined): TokenLabel | null {
+  if (!t) return null
+  const v = typeof t.change24h === 'number' && Number.isFinite(t.change24h) ? t.change24h : null
+  const symbol = typeof t.symbol === 'string' && t.symbol.trim() ? t.symbol.trim().toUpperCase() : 'n/d'
+  return { symbol, pct: fmtPct(v), down: v === null ? null : v < 0 }
+}
+
+const ROBOT_FROM_API: Record<string, RobotType> = { generateur: 'generator', laser: 'laser', bouclier: 'shield' }
+
+/** Étiquettes « TOKEN ±x % » du niveau du jour. null => niveau d'entraînement (pas d'étiquettes). */
+export function levelLabels(level: DailyLevel | null): LevelLabels {
+  if (!level) return EMPTY_LABELS
+  const robots: LevelLabels['robots'] = { generator: null, laser: null, shield: null }
+  for (const b of level.robotBuffs ?? []) {
+    const r = ROBOT_FROM_API[b?.robot]
+    if (r) robots[r] = tokenLabel(b.token)
+  }
+  return {
+    waves: (level.waves ?? []).map((w) => tokenLabel(w?.token)),
+    robots,
+    boss: level.boss ? tokenLabel(level.boss.token) : null,
+  }
+}
+
+/** Graine déterministe à partir de la date (FNV-1a 32 bits) : même niveau => mêmes couloirs pour tous. */
+export function dateSeed(date: string | null | undefined): number {
+  const s = date ?? 'training'
+  let h = 0x811c9dc5
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i)
+    h = Math.imul(h, 0x01000193) >>> 0
+  }
+  return h >>> 0
+}
+
+export interface ScoreBreakdown {
+  kills: number
+  killPoints: number
+  energy: number
+  victory: boolean
+  victoryPoints: number
+  cockpitPoints: number
+  total: number
+}
+
+/** Détail du score : éliminés × 10 + énergie + 500 si victoire + points cockpit (même formule que computeScore). */
+export function scoreBreakdown(
+  input: { kills: number; energy: number; victory: boolean; cockpitPoints: number },
+  cfg: GameConfig = GAME_CONFIG,
+): ScoreBreakdown {
+  const n = (v: number) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0)
+  const kills = n(input.kills)
+  const energy = n(input.energy)
+  const cockpitPoints = n(input.cockpitPoints)
+  const killPoints = kills * cfg.score.killPoints
+  const victoryPoints = input.victory ? cfg.score.victoryBonus : 0
+  return {
+    kills,
+    killPoints,
+    energy,
+    victory: input.victory,
+    victoryPoints,
+    cockpitPoints,
+    total: killPoints + energy + victoryPoints + cockpitPoints,
+  }
+}
+
+/** Alien visé par un laser (même règle que le moteur : le plus proche devant lui, dans son couloir, sur la grille). */
+export function laserTarget(state: GameState, robot: Robot, cfg: GameConfig = GAME_CONFIG): Alien | null {
+  if (robot.type !== 'laser') return null
+  const cx = robot.col + 0.5
+  let target: Alien | null = null
+  for (const a of state.aliens) {
+    if (a.lane !== robot.lane || a.x < cx) continue
+    if (cfg.laserRequiresAlienOnGrid && a.x > cfg.grid.cols) continue
+    if (!target || a.x < target.x) target = a
+  }
+  return target
+}
+
+/** Le Cockpit est-il disponible ? (une seule fois par partie) */
+export function cockpitAvailable(state: GameState, used: boolean): boolean {
+  if (used || state.status !== 'playing') return false
+  const unlockAt = Math.min(COCKPIT_UNLOCK_WAVE, Math.max(state.level.waves.length, 1))
+  return state.wavesStarted >= unlockAt || state.aliens.some((a) => a.type === 'boss')
+}
+
+/** Libellé de l'échec d'une action (affiché en toast). */
+export function actionFailureText(reason: string | null): string {
+  switch (reason) {
+    case 'energy':
+      return 'Énergie insuffisante'
+    case 'cooldown':
+      return 'Recharge en cours'
+    case 'occupied':
+      return 'Case occupée — appui long pour recycler'
+    case 'paused':
+      return 'Jeu en pause'
+    case 'empty':
+      return 'Aucun robot ici'
+    case 'ended':
+      return 'Partie terminée'
+    default:
+      return 'Action impossible'
+  }
+}
+
+export const ROBOT_NAMES: Record<RobotType, string> = {
+  generator: 'Générateur',
+  laser: 'Laser',
+  shield: 'Bouclier',
+}
+
+/** Texte de partage : score, date, token du jour (plus forte baisse), « Data by CoinGecko ». */
+export function buildShareText(input: {
+  mode: 'daily' | 'training'
+  date: string | null
+  score: number
+  kills: number
+  victory: boolean
+  daily: DailyLevel | null
+  /** Nouveau record personnel. */
+  record?: boolean
+}): string {
+  const where = input.mode === 'daily' ? `niveau du jour ${input.date ?? 'n/d'}` : 'entraînement'
+  const parts = [
+    `RETRO Defense — ${where} : ${input.score} points (${input.kills} aliens éliminés${input.victory ? ', victoire' : ''}).`,
+  ]
+  if (input.mode === 'daily' && input.daily) {
+    const drop = tokenLabel(input.daily.waves?.[0]?.token)
+    const rise = tokenLabel(input.daily.robotBuffs?.[0]?.token)
+    if (drop) parts.push(`Token du jour : ${drop.symbol} ${drop.pct} (plus forte baisse, vague 1).`)
+    if (rise) parts.push(`Plus forte hausse : ${rise.symbol} ${rise.pct}.`)
+  }
+  if (input.record) parts.push('Nouveau record personnel !')
+  parts.push('Robots contre aliens, vagues générées par le marché Solana. Data by CoinGecko.')
+  parts.push('Jeu basé sur des données de marché. Pas un conseil d’achat ou de vente.')
+  return parts.join(' ')
+}

@@ -1,0 +1,279 @@
+import { useCallback, useEffect, useState } from 'react'
+import { StyleSheet, Text, View } from 'react-native'
+import { useRouter } from 'expo-router'
+import { useMobileWallet } from '@wallet-ui/react-native-web3js'
+import { colors, fonts, sizes, space } from '@/src/theme'
+import { fetchDailyLevel, fmtPct, PROXY_URL } from '@/src/api/proxy'
+import { setDailyLevel } from '@/src/api/session'
+import { levelLabels } from '@/src/game/view'
+import { CoinGeckoAttribution, Disclaimer } from '@/components/legal'
+import { HeroArt } from '@/components/hero-art'
+import { NeonButton } from '@/components/neon-button'
+import { Panel } from '@/components/panel'
+import { Logo3D } from '@/components/logo-3d'
+import { useTilt } from '@/components/use-tilt'
+import Animated, { FlipInXUp, FlipInYLeft, useAnimatedStyle } from 'react-native-reanimated'
+import { getSettings } from '@/src/settings'
+import { Screen } from '@/components/screen'
+import { StateView } from '@/components/state-view'
+import type { DailyLevel, LevelResult } from '@/src/game/level-types'
+import { AppConfig } from '@/constants/app-config'
+import { formatError } from '@/utils/format-error'
+
+const short = (a: string) => `${a.slice(0, 4)}…${a.slice(-4)}`
+const ALIEN_COLOR: Record<string, string> = { rapide: colors.fast, tank: colors.tank, volant: colors.flyer }
+const ALIEN_FR: Record<string, string> = { rapide: 'RAPIDE', tank: 'TANK', volant: 'VOLANT' }
+
+export default function HomeScreen() {
+  const { account, connect, disconnect, signIn } = useMobileWallet()
+  const [level, setLevel] = useState<LevelResult | null>(null)
+  const [msg, setMsg] = useState<string | null>(null)
+  const router = useRouter()
+  const [hi] = useState(() => getSettings().quality !== 'low')
+  const tilt = useTilt(hi)
+  const heroStyle = useAnimatedStyle(() => ({ transform: [{ translateX: -tilt.get() * sizes.logo3d.parallaxPx }] }))
+
+  useEffect(() => {
+    let alive = true
+    void fetchDailyLevel().then((r) => {
+      if (!alive) return
+      setDailyLevel(r.kind === 'ok' ? r.level : null)
+      setLevel(r)
+    })
+    return () => {
+      alive = false
+    }
+  }, [])
+  const reload = useCallback(() => {
+    setLevel(null)
+    void fetchDailyLevel().then((r) => {
+      setDailyLevel(r.kind === 'ok' ? r.level : null)
+      setLevel(r)
+    })
+  }, [])
+
+  async function onConnect() {
+    setMsg(null)
+    try {
+      if (account) {
+        await disconnect()
+        return
+      }
+      try {
+        // Sign-In With Solana : autorisation MWA + signature en une seule demande (aucune transaction)
+        await signIn({ domain: 'retro-defense.app', uri: AppConfig.uri, statement: 'Connexion à RETRO Defense' })
+      } catch {
+        await connect() // wallet sans SIWS : simple autorisation
+      }
+      setMsg('Wallet connecté')
+    } catch (e) {
+      setMsg(formatError(e))
+    }
+  }
+
+  const ok = level?.kind === 'ok' ? level.level : null
+  const play = (mode: 'daily' | 'training') =>
+    router.push({ pathname: '/game', params: { mode, run: String(Date.now()) } })
+
+  return (
+    <Screen>
+      <View style={styles.row}>
+        <View style={styles.left}>
+          <Logo3D hi={hi} tiltX={tilt} />
+          <Text style={styles.tag}>Robots contre aliens · le marché crée ton niveau du jour</Text>
+          <Animated.View style={heroStyle}>
+            <HeroArt />
+          </Animated.View>
+          <NeonButton
+            title="▶ JOUER LE NIVEAU DU JOUR"
+            disabled={!ok}
+            pulse={!!ok}
+            accessibilityLabel="Jouer le niveau du jour"
+            onPress={() => play('daily')}
+          />
+          {!ok ? (
+            <Text style={styles.hint}>
+              {level === null ? 'Chargement du niveau du jour…' : 'Niveau du jour indisponible : lance l’Entraînement.'}
+            </Text>
+          ) : null}
+          <View style={styles.btnRow}>
+            <NeonButton
+              small
+              variant="ghost"
+              title="ENTRAÎNEMENT"
+              style={styles.flex}
+              onPress={() => play('training')}
+            />
+            <NeonButton
+              small
+              variant="ghost"
+              title="CLASSEMENT"
+              style={styles.flex}
+              onPress={() => router.push('/leaderboard')}
+            />
+            <NeonButton
+              small
+              variant="ghost"
+              title="RÉGLAGES"
+              style={styles.flex}
+              onPress={() => router.push('/settings')}
+            />
+          </View>
+          <NeonButton
+            small
+            variant="ghost"
+            title={account ? 'DÉCONNECTER ' + short(account.address.toString()) : 'CONNECTER LE WALLET'}
+            accessibilityLabel={account ? 'Déconnecter le wallet' : 'Connecter le wallet'}
+            onPress={() => void onConnect()}
+          />
+          {msg ? <Text style={styles.hint}>{msg}</Text> : null}
+        </View>
+
+        <View style={styles.right}>
+          <Panel title="NIVEAU DU JOUR" tone="magenta">
+            {level === null ? (
+              <StateView kind="loading" message="Lecture des marchés CoinGecko" />
+            ) : ok ? (
+              <DailyCard level={ok} />
+            ) : (
+              <StateView
+                kind="offline"
+                title="DONNÉES INDISPONIBLES"
+                message={
+                  PROXY_URL
+                    ? 'Impossible de joindre le serveur de niveaux. L’Entraînement reste disponible.'
+                    : 'EXPO_PUBLIC_PROXY_URL non défini. L’Entraînement reste disponible.'
+                }
+                onRetry={reload}
+              />
+            )}
+          </Panel>
+          <CoinGeckoAttribution style={styles.attr} />
+        </View>
+      </View>
+      <Disclaimer />
+    </Screen>
+  )
+}
+
+function DailyCard({ level }: { level: DailyLevel }) {
+  const labels = levelLabels(level)
+  const sol = level.sol?.change24h ?? null
+  const solColor = sol === null ? colors.textDim : sol < 0 ? colors.down : colors.up
+  const waves = level.waves ?? []
+  return (
+    <View style={styles.card}>
+      <View style={styles.kpis}>
+        <Kpi label="SOL 24 H" value={(sol === null ? '' : sol < 0 ? '▼ ' : '▲ ') + fmtPct(sol)} color={solColor} />
+        <Kpi delay={sizes.ui3d.flipStaggerMs} label="VAGUES" value={String(waves.length)} color={colors.warn} />
+        <Kpi
+          delay={sizes.ui3d.flipStaggerMs * 2}
+          label="BOSS"
+          value={level.boss ? 'OUI' : 'NON'}
+          color={level.boss ? colors.boss : colors.textDim}
+        />
+      </View>
+      {level.bearMarket ? <Text style={[styles.badge, { color: colors.danger }]}>MARCHÉ BAISSIER</Text> : null}
+      <View style={styles.chips}>
+        {waves.map((w, i) => {
+          const l = labels.waves[i]
+          const ac = ALIEN_COLOR[w?.alienType ?? ''] ?? colors.textDim
+          return (
+            <Animated.View
+              key={i}
+              entering={FlipInXUp.delay(i * sizes.ui3d.flipStaggerMs).duration(sizes.ui3d.flipMs)}
+              style={[styles.chip, { borderColor: ac }]}
+            >
+              <Text style={styles.chipHead}>
+                V{i + 1} <Text style={{ color: ac }}>{ALIEN_FR[w?.alienType ?? ''] ?? 'N/D'}</Text> ×{w?.count ?? 'n/d'}
+              </Text>
+              <Text
+                style={[
+                  styles.chipTok,
+                  { color: l?.down ? colors.down : l?.down === false ? colors.up : colors.textDim },
+                ]}
+                numberOfLines={1}
+              >
+                {l ? l.symbol + ' ' + l.pct : 'n/d'}
+              </Text>
+            </Animated.View>
+          )
+        })}
+      </View>
+      {level.boss ? (
+        <Text style={styles.small}>
+          Rug Mothership :{' '}
+          <Text style={{ color: colors.boss }}>
+            {labels.boss ? labels.boss.symbol + ' ' + labels.boss.pct : (level.boss.token?.symbol ?? 'n/d')}
+          </Text>
+        </Text>
+      ) : null}
+      {(level.robotBuffs ?? []).map((b) => (
+        <Text key={b.robot} style={styles.small}>
+          Bonus {b.robot} :{' '}
+          <Text style={{ color: colors.up }}>
+            {(b.token?.symbol ?? 'n/d').toUpperCase()} {fmtPct(b.token?.change24h)}
+          </Text>
+        </Text>
+      ))}
+      <Text style={styles.dim}>
+        {level.date} (UTC) · données {level.dataTimestamp ? level.dataTimestamp.slice(0, 16).replace('T', ' ') : 'n/d'}
+      </Text>
+      {level.stale ? <Text style={{ color: colors.warn }}>Données d’hier (CoinGecko indisponible)</Text> : null}
+    </View>
+  )
+}
+
+function Kpi({ label, value, color, delay = 0 }: { label: string; value: string; color: string; delay?: number }) {
+  return (
+    <Animated.View
+      entering={FlipInYLeft.delay(delay).duration(sizes.ui3d.flipMs)}
+      style={styles.kpi}
+      accessible
+      accessibilityLabel={label + ' ' + value}
+    >
+      <Text style={styles.kpiLabel}>{label}</Text>
+      <Text style={[styles.kpiValue, { color }]} numberOfLines={1}>
+        {value}
+      </Text>
+    </Animated.View>
+  )
+}
+
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row', gap: space.xl },
+  left: { flex: 1, gap: space.md },
+  right: { flex: 1, gap: space.sm },
+  flex: { flex: 1 },
+  btnRow: { flexDirection: 'row', gap: space.sm },
+  tag: { color: colors.textDim, fontSize: sizes.font.sm },
+  hint: { color: colors.textDim, fontSize: sizes.font.xs },
+  attr: { color: colors.accent, fontSize: sizes.font.sm, textDecorationLine: 'underline' },
+  card: { gap: space.sm },
+  kpis: { flexDirection: 'row', gap: space.sm },
+  kpi: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: colors.panelBorder,
+    borderRadius: sizes.radius,
+    padding: space.sm,
+    gap: space.xs,
+    backgroundColor: colors.bg,
+  },
+  kpiLabel: { color: colors.textDim, fontFamily: fonts.pixel, fontSize: sizes.pixel.xs },
+  kpiValue: { fontFamily: fonts.pixel, fontSize: sizes.pixel.sm },
+  badge: { fontFamily: fonts.pixel, fontSize: sizes.pixel.xs },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
+  chip: {
+    borderWidth: 1,
+    borderRadius: sizes.radius / 2,
+    paddingHorizontal: space.sm,
+    paddingVertical: space.xs,
+    backgroundColor: colors.bg,
+    minWidth: 96,
+  },
+  chipHead: { color: colors.text, fontFamily: fonts.pixel, fontSize: sizes.pixel.xs },
+  chipTok: { fontSize: sizes.font.xs, marginTop: 2 },
+  small: { color: colors.text, fontSize: sizes.font.sm },
+  dim: { color: colors.textDim, fontSize: sizes.font.xs },
+})

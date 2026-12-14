@@ -1,0 +1,347 @@
+import { colors, sizes } from '@/src/theme'
+
+/**
+ * « Game feel » : effets purs (aucune dépendance Skia), testés avec Jest.
+ * Pools de taille fixe : rien n'est alloué pendant le rendu (60 fps). Les positions sont en CASES
+ * (x = colonne fractionnaire, y = couloir fractionnaire) : indépendantes de la taille de l'écran.
+ * Le temps `now` est celui de performance.now() (ms).
+ */
+const F = sizes.game.fx
+
+export type ColorKey = keyof typeof colors
+
+// ------------------------------------------------------------------ particules (position en forme fermée)
+
+export interface Particle {
+  active: boolean
+  x: number
+  y: number
+  vx: number
+  vy: number
+  /** Vitesse verticale initiale (cases/s) : les débris sautent puis retombent sur le sol et rebondissent. */
+  vh: number
+  start: number
+  life: number
+  color: ColorKey
+  radius: number
+}
+const DEBRIS_START_H = 0.25 // cases au-dessus du sol
+const DEBRIS_BOUNCE = 0.35
+export const particles: Particle[] = Array.from({ length: F.particlePool }, () => ({
+  active: false,
+  x: 0,
+  y: 0,
+  vx: 0,
+  vy: 0,
+  vh: 0,
+  start: 0,
+  life: 0,
+  color: 'explosion',
+  radius: 0,
+}))
+let particleFactor = 1
+/** Qualité Basse : moins de débris. */
+export function setFxQuality(q: 'high' | 'low'): void {
+  particleFactor = q === 'low' ? sizes.game.view.lowParticleFactor : 1
+}
+let particleCursor = 0
+
+export function spawnParticles(
+  x: number,
+  y: number,
+  count: number,
+  color: ColorKey,
+  now: number,
+  speed: number = F.particleSpeed,
+): void {
+  const n = Math.max(Math.round(count * particleFactor), count > 0 ? 1 : 0)
+  for (let i = 0; i < n; i++) {
+    const p = particles[particleCursor]
+    particleCursor = (particleCursor + 1) % particles.length // recycle le plus ancien
+    const a = Math.random() * Math.PI * 2
+    const v = speed * (0.45 + Math.random() * 0.7)
+    p.active = true
+    p.x = x
+    p.y = y
+    p.vx = Math.cos(a) * v * 0.7
+    p.vy = Math.sin(a) * v * 0.4 // profondeur : moins de déplacement vers le fond / l'avant
+    p.vh = speed * (0.7 + Math.random() * 0.9)
+    p.start = now
+    p.life = F.particleLifeMs * (0.7 + Math.random() * 0.6)
+    p.color = color
+    p.radius = F.particleRadius * (0.6 + Math.random() * 0.8)
+  }
+}
+
+/** Position d'une particule à l'instant now, ou false si elle est éteinte (la désactive). */
+export function particleAt(p: Particle, now: number, out: { x: number; y: number; h: number; alpha: number }): boolean {
+  if (!p.active) return false
+  const ms = now - p.start
+  if (ms < 0 || ms >= p.life) {
+    p.active = false
+    return false
+  }
+  const t = ms / 1000
+  // pseudo-gravité avec un rebond (forme fermée : aucun état par image)
+  const g = F.particleGravity * 1.4
+  const h0 = DEBRIS_START_H
+  const t1 = (p.vh + Math.sqrt(p.vh * p.vh + 2 * g * h0)) / g
+  let h: number
+  let slide: number
+  if (t < t1) {
+    h = h0 + p.vh * t - 0.5 * g * t * t
+    slide = t
+  } else {
+    const v2 = -(p.vh - g * t1) * DEBRIS_BOUNCE
+    const u = t - t1
+    h = Math.max(v2 * u - 0.5 * g * u * u, 0)
+    slide = t1 + u * 0.3 // frottement au sol
+  }
+  out.x = p.x + p.vx * slide
+  out.y = p.y + p.vy * slide
+  out.h = h
+  out.alpha = 1 - ms / p.life
+  return true
+}
+
+// ------------------------------------------------------------------ anneaux d'explosion
+
+export interface Ring {
+  active: boolean
+  x: number
+  y: number
+  start: number
+  color: ColorKey
+  big: boolean
+}
+export const rings: Ring[] = Array.from({ length: F.ringPool }, () => ({
+  active: false,
+  x: 0,
+  y: 0,
+  start: 0,
+  color: 'explosion' as ColorKey,
+  big: false,
+}))
+export function spawnRing(x: number, y: number, now: number, color: ColorKey = 'explosion', big = false): void {
+  let slot = rings[0]
+  for (const r of rings) {
+    if (!r.active) {
+      slot = r
+      break
+    }
+    if (r.start < slot.start) slot = r
+  }
+  slot.active = true
+  slot.x = x
+  slot.y = y
+  slot.start = now
+  slot.color = color
+  slot.big = big
+}
+
+// ------------------------------------------------------------------ popups de texte (+10, COMBO)
+
+export interface Popup {
+  active: boolean
+  x: number
+  y: number
+  start: number
+  text: string
+  color: ColorKey
+  size: number
+}
+export const popups: Popup[] = Array.from({ length: F.popupPool }, () => ({
+  active: false,
+  x: 0,
+  y: 0,
+  start: 0,
+  text: '',
+  color: 'popupText' as ColorKey,
+  size: F.popupFont,
+}))
+export function spawnPopup(
+  x: number,
+  y: number,
+  text: string,
+  color: ColorKey,
+  now: number,
+  size: number = F.popupFont,
+): void {
+  let slot = popups[0]
+  for (const p of popups) {
+    if (!p.active) {
+      slot = p
+      break
+    }
+    if (p.start < slot.start) slot = p
+  }
+  slot.active = true
+  slot.x = x
+  slot.y = y
+  slot.start = now
+  slot.text = text
+  slot.color = color
+  slot.size = size
+}
+/** Avancement 0..1 d'un popup, ou -1 s'il est terminé (le désactive). */
+export function popupProgress(p: Popup, now: number): number {
+  if (!p.active) return -1
+  const t = (now - p.start) / F.popupMs
+  if (t < 0 || t >= 1) {
+    p.active = false
+    return -1
+  }
+  return t
+}
+
+// ------------------------------------------------------------------ série d'éliminations (combo)
+
+const COMBO_TEXT: string[] = Array.from({ length: 41 }, (_, i) => 'COMBO x' + i)
+const KILL_TEXT = '+' + 10 // 10 points par alien (même valeur que GAME_CONFIG.score.killPoints)
+export const streak = { count: 0, lastKillAt: -1e9, bannerAt: -1e9, best: 0 }
+
+/** Série en cours (0 si le délai est dépassé). */
+export function currentStreak(now: number): number {
+  return now - streak.lastKillAt <= F.comboWindowMs ? streak.count : 0
+}
+export function comboText(n: number): string {
+  return COMBO_TEXT[Math.min(Math.max(n, 0), COMBO_TEXT.length - 1)]
+}
+
+/** Alien éliminé : éclat de particules, anneau, « +10 », série et bannière de combo. */
+export function registerKill(now: number, x: number, lane: number, color: ColorKey, boss: boolean): void {
+  const y = lane + 0.5
+  spawnRing(x, y, now, boss ? 'boss' : 'explosion', boss)
+  spawnParticles(
+    x,
+    y,
+    boss ? F.bossParticles : F.killParticles,
+    boss ? 'boss' : color,
+    now,
+    boss ? F.particleSpeed * 1.5 : undefined,
+  )
+  spawnPopup(
+    x,
+    y - 0.25,
+    boss ? '+100' : KILL_TEXT,
+    boss ? 'boss' : 'popupText',
+    now,
+    boss ? F.popupFont + 5 : F.popupFont,
+  )
+  streak.count = currentStreak(now) + 1
+  streak.lastKillAt = now
+  if (streak.count > streak.best) streak.best = streak.count
+  if (streak.count >= F.comboMinShow) streak.bannerAt = now
+}
+
+export function registerPlaced(now: number, col: number, lane: number, color: ColorKey): void {
+  spawnRing(col + 0.5, lane + 0.5, now, color, false)
+  spawnParticles(col + 0.5, lane + 0.5, F.placeParticles, color, now, F.particleSpeed * 0.7)
+}
+
+export function registerVictory(now: number, cols: number, lanes: number): void {
+  const keys: ColorKey[] = ['accent', 'magenta', 'gold', 'shield']
+  for (let i = 0; i < 6; i++) {
+    spawnParticles(
+      Math.random() * cols,
+      Math.random() * lanes,
+      Math.ceil(F.victoryParticles / 6),
+      keys[i % keys.length],
+      now,
+      F.particleSpeed * 1.3,
+    )
+  }
+}
+
+// ------------------------------------------------------------------ secousse d'écran
+
+const shakeState = { start: -1e9, ms: 0, amp: 0 }
+export function triggerShake(now: number, s: { amp: number; ms: number }): void {
+  const remaining = shakeState.ms - (now - shakeState.start)
+  const cur = remaining > 0 ? shakeState.amp * (remaining / shakeState.ms) : 0
+  if (s.amp >= cur) {
+    shakeState.start = now
+    shakeState.ms = s.ms
+    shakeState.amp = s.amp
+  }
+}
+/** Décalage (px) de la secousse à l'instant now, amorti en (1-t)². Écrit dans out (aucune allocation). */
+export function shakeOffset(now: number, out: { x: number; y: number }): boolean {
+  const t = (now - shakeState.start) / (shakeState.ms || 1)
+  if (t < 0 || t >= 1) {
+    out.x = 0
+    out.y = 0
+    return false
+  }
+  const a = shakeState.amp * (1 - t) * (1 - t)
+  out.x = Math.sin(now * 0.12) * a
+  out.y = Math.cos(now * 0.151) * a * 0.7
+  return true
+}
+
+// ------------------------------------------------------------------ suivi des cibles (éclair de dégâts, apparition)
+
+export interface Tracked {
+  hp: number
+  flashUntil: number
+  nextFlashAt: number
+  born: number
+  seen: number
+}
+const tracked = new Map<number, Tracked>()
+const HP_EPS = 0.01
+
+/** À appeler une fois par frame et par entité : détecte une perte de PV (éclair limité) et mémorise l'apparition. */
+export function track(id: number, hp: number, now: number, frame: number): Tracked {
+  let t = tracked.get(id)
+  if (!t) {
+    t = { hp, flashUntil: -1e9, nextFlashAt: -1e9, born: now, seen: frame }
+    tracked.set(id, t)
+    return t
+  }
+  t.seen = frame
+  if (hp < t.hp - HP_EPS && now >= t.nextFlashAt) {
+    t.flashUntil = now + F.flashMs
+    t.nextFlashAt = now + F.flashRetriggerMs
+  }
+  t.hp = hp
+  return t
+}
+/** Supprime les entités disparues (appelé de temps en temps). */
+export function sweepTracked(frame: number): void {
+  for (const [id, t] of tracked) if (t.seen !== frame) tracked.delete(id)
+}
+export function trackedCount(): number {
+  return tracked.size
+}
+export function flashAlpha(t: Tracked, now: number): number {
+  const a = (t.flashUntil - now) / F.flashMs
+  return a > 0 ? Math.min(a, 1) : 0
+}
+/** Rebond d'apparition : 0.. -> 1 avec dépassement (easeOutBack), 1 une fois terminé. */
+export function popScale(t: Tracked, now: number): number {
+  const k = (now - t.born) / F.popInMs
+  if (k >= 1) return 1
+  if (k <= 0) return 0.01
+  const c1 = F.popOvershoot
+  const c3 = c1 + 1
+  const u = k - 1
+  return 1 + c3 * u * u * u + c1 * u * u
+}
+
+// ------------------------------------------------------------------ remise à zéro (nouvelle partie)
+
+export function resetFx(): void {
+  for (const p of particles) p.active = false
+  for (const r of rings) r.active = false
+  for (const p of popups) p.active = false
+  streak.count = 0
+  streak.lastKillAt = -1e9
+  streak.bannerAt = -1e9
+  streak.best = 0
+  shakeState.start = -1e9
+  shakeState.ms = 0
+  shakeState.amp = 0
+  tracked.clear()
+  particleCursor = 0
+}
