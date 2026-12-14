@@ -10,7 +10,7 @@ export function Panel({
   style,
 }: {
   title?: string
-  tone?: 'accent' | 'magenta' | 'warn' | 'danger'
+  tone?: 'accent' | 'magenta' | 'warn' | 'danger' | 'gold'
   children: ReactNode
   style?: StyleProp<ViewStyle>
 }) {

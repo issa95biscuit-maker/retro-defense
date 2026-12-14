@@ -1,15 +1,20 @@
 import { useRouter } from 'expo-router'
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
 import { ellipsify } from '@/src/wallet-format'
-import { useEffect, useState } from 'react'
-import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native'
-import { SafeAreaView } from 'react-native-safe-area-context'
+import { useCallback, useEffect, useState } from 'react'
+import { FlatList, StyleSheet, Text, View } from 'react-native'
 import { CoinGeckoAttribution, Disclaimer } from '@/components/legal'
 import { NeonButton } from '@/components/neon-button'
+import { Panel } from '@/components/panel'
+import { PixelTitle } from '@/components/pixel-title'
+import { Screen } from '@/components/screen'
+import { StateView } from '@/components/state-view'
 import { fetchLeaderboard, utcToday, type LeaderboardResult } from '@/src/api/proxy'
-import { colors, sizes } from '@/src/theme'
+import { colors, fonts, sizes, space } from '@/src/theme'
 
-/** Classement du jour (top 50, meilleur score par wallet). */
+const RANK_COLOR = [colors.gold, colors.silver, colors.bronze]
+
+/** Classement du jour (top 50, meilleur score par wallet) : podium doré / argent / bronze, ligne « vous » mise en avant. */
 export default function LeaderboardScreen() {
   const router = useRouter()
   const { account } = useMobileWallet()
@@ -24,16 +29,27 @@ export default function LeaderboardScreen() {
       alive = false
     }
   }, [date])
+  const retry = useCallback(() => {
+    setRes(null)
+    void fetchLeaderboard(date).then(setRes)
+  }, [date])
+
+  const myRow = res && res.kind === 'ok' && me ? res.top.find((r) => r.wallet === me) : undefined
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <Screen scroll={false}>
       <View style={styles.row}>
         <View style={styles.side}>
-          <Text style={styles.title}>Classement</Text>
+          <PixelTitle size="lg">CLASSEMENT</PixelTitle>
           <Text style={styles.dim}>Jour (UTC) : {date}</Text>
           <Text style={styles.dim}>{me ? 'Votre wallet : ' + ellipsify(me) : 'Wallet non connecté'}</Text>
+          {myRow ? (
+            <Text style={styles.mineRank} accessibilityLabel={'Votre rang : ' + myRow.rank}>
+              VOTRE RANG #{myRow.rank}
+            </Text>
+          ) : null}
           <NeonButton
-            title="Retour"
+            title="RETOUR"
             variant="ghost"
             onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
           />
@@ -42,57 +58,70 @@ export default function LeaderboardScreen() {
             <CoinGeckoAttribution />
           </View>
         </View>
-        <View style={[styles.panel, styles.list]}>
+        <Panel title="TOP 50" tone="gold" style={styles.list}>
           {res === null ? (
-            <ActivityIndicator color={colors.accent} />
+            <StateView kind="loading" message="Lecture du classement" />
           ) : res.kind === 'unavailable' ? (
-            <Text style={{ color: colors.warn }}>Classement indisponible (n/d).</Text>
+            <StateView
+              kind="offline"
+              title="CLASSEMENT INDISPONIBLE"
+              message="Serveur injoignable ou classement momentanément coupé (n/d). Tes scores restent jouables hors ligne."
+              onRetry={retry}
+            />
           ) : res.top.length === 0 ? (
-            <Text style={styles.dim}>Aucun score aujourd’hui. Soyez le premier !</Text>
+            <StateView kind="empty" title="PERSONNE ENCORE" message="Aucun score aujourd’hui. Sois le premier !" />
           ) : (
             <FlatList
               data={res.top}
               keyExtractor={(r) => r.wallet}
               renderItem={({ item }) => {
                 const mine = item.wallet === me
+                const medal = item.rank >= 1 && item.rank <= 3 ? RANK_COLOR[item.rank - 1] : null
                 return (
-                  <View style={[styles.line, mine && styles.mine]}>
-                    <Text style={styles.rank}>#{item.rank}</Text>
-                    <Text style={[styles.wallet, mine && styles.mineText]}>
+                  <View
+                    style={[styles.line, mine && styles.mine]}
+                    accessible
+                    accessibilityLabel={`Rang ${item.rank}, ${mine ? 'vous' : ellipsify(item.wallet)}, ${item.score} points`}
+                  >
+                    <Text style={[styles.rank, { color: medal ?? colors.textDim }]}>#{item.rank}</Text>
+                    <Text style={[styles.wallet, mine && styles.mineText]} numberOfLines={1}>
                       {ellipsify(item.wallet)}
                       {mine ? '  (vous)' : ''}
                     </Text>
-                    <Text style={styles.score}>{item.score}</Text>
+                    <Text style={[styles.score, medal ? { color: medal } : null]}>{item.score}</Text>
                   </View>
                 )
               }}
             />
           )}
-        </View>
+        </Panel>
       </View>
-    </SafeAreaView>
+    </Screen>
   )
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg },
-  row: { flex: 1, flexDirection: 'row', gap: sizes.gap * 2, padding: sizes.pad * 2 },
-  side: { width: 240, gap: sizes.gap },
-  footer: { marginTop: 'auto', gap: sizes.gap / 2 },
-  panel: {
-    backgroundColor: colors.panel,
-    borderColor: colors.panelBorder,
-    borderWidth: 1,
-    borderRadius: sizes.radius,
-    padding: sizes.pad,
-  },
+  row: { flex: 1, flexDirection: 'row', gap: space.xl },
+  side: { width: 240, gap: space.md },
+  footer: { marginTop: 'auto', gap: space.xs },
   list: { flex: 1 },
-  title: { color: colors.accent, fontSize: sizes.font.xl, fontWeight: '800' },
   dim: { color: colors.textDim, fontSize: sizes.font.sm },
-  line: { flexDirection: 'row', gap: sizes.gap, paddingVertical: sizes.gap / 2 },
-  rank: { color: colors.warn, fontSize: sizes.font.md, width: 48, fontWeight: '700' },
+  mineRank: { color: colors.magenta, fontFamily: fonts.pixel, fontSize: sizes.pixel.sm },
+  line: {
+    flexDirection: 'row',
+    gap: space.md,
+    paddingVertical: space.xs,
+    paddingHorizontal: space.xs,
+    alignItems: 'center',
+  },
+  rank: { fontFamily: fonts.pixel, fontSize: sizes.pixel.sm, width: 64 },
   wallet: { color: colors.text, fontSize: sizes.font.md, flex: 1 },
-  score: { color: colors.accent, fontSize: sizes.font.md, fontWeight: '800' },
-  mine: { backgroundColor: colors.mineRow, borderRadius: sizes.radius / 2, paddingHorizontal: sizes.gap / 2 },
+  score: { color: colors.accent, fontFamily: fonts.pixel, fontSize: sizes.pixel.sm },
+  mine: {
+    backgroundColor: colors.mineRow,
+    borderWidth: 1,
+    borderColor: colors.magenta,
+    borderRadius: sizes.radius / 2,
+  },
   mineText: { color: colors.warn, fontWeight: '800' },
 })

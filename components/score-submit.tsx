@@ -5,7 +5,7 @@ import { NeonButton } from '@/components/neon-button'
 import { PROXY_URL, utcToday } from '@/src/api/proxy'
 import { buildScoreMessage } from '@/src/api/scoreMessage'
 import { encodeBase58, extractSignature, postScore, submitResultText, uuidV4 } from '@/src/api/submitScore'
-import { colors, sizes } from '@/src/theme'
+import { colors, fonts, sizes, space } from '@/src/theme'
 import { ellipsify } from '@/src/wallet-format'
 
 type Phase = 'idle' | 'connecting' | 'signing' | 'sending' | 'done'
@@ -106,19 +106,32 @@ export function ScoreSubmit({ score, date, mode }: { score: number; date: string
 
   return (
     <View style={styles.box}>
-      <NeonButton title={label} disabled={busy} onPress={() => void submit()} />
+      <NeonButton
+        title={label.toUpperCase()}
+        accessibilityLabel={label}
+        small
+        disabled={busy}
+        variant="warn"
+        onPress={() => void submit()}
+      />
       {busy ? <ActivityIndicator color={colors.accent} /> : null}
       <Text style={styles.dim}>
         {account ? 'Wallet : ' + ellipsify(account.address.toBase58()) + ' · ' : ''}Signature d’un message, aucune
         transaction.
       </Text>
-      {result ? <Text style={[styles.result, { color: toneColor }]}>{result.text}</Text> : null}
+      {result ? (
+        <Text accessibilityLiveRegion="polite" style={[styles.result, { color: toneColor }]}>
+          {result.tone === 'ok' ? '✔ ' : '✖ '}
+          {result.text}
+        </Text>
+      ) : null}
     </View>
   )
 }
 
 const styles = StyleSheet.create({
-  box: { gap: sizes.gap / 2 },
+  box: { gap: space.sm },
   dim: { color: colors.textDim, fontSize: sizes.font.sm },
   result: { fontSize: sizes.font.sm, fontWeight: '700' },
+  resultPixel: { fontFamily: fonts.pixel, fontSize: sizes.pixel.xs },
 })

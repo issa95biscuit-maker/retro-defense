@@ -162,6 +162,11 @@ describe('buildShareText', () => {
     expect(t).toContain('RAY +12.35 %')
     expect(t).toContain('Data by CoinGecko')
   })
+  it('record personnel mentionné seulement si demandé', () => {
+    const base = { mode: 'daily' as const, date: '2026-12-15', score: 935, kills: 12, victory: true, daily }
+    expect(buildShareText({ ...base, record: true })).toContain('Nouveau record personnel')
+    expect(buildShareText(base)).not.toContain('record')
+  })
   it('training: no token, still attribution', () => {
     const t = buildShareText({ mode: 'training', date: null, score: 40, kills: 3, victory: false, daily: null })
     expect(t).toContain('entraînement')

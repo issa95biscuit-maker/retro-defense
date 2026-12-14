@@ -153,6 +153,8 @@ export function buildShareText(input: {
   kills: number
   victory: boolean
   daily: DailyLevel | null
+  /** Nouveau record personnel. */
+  record?: boolean
 }): string {
   const where = input.mode === 'daily' ? `niveau du jour ${input.date ?? 'n/d'}` : 'entraînement'
   const parts = [
@@ -164,6 +166,7 @@ export function buildShareText(input: {
     if (drop) parts.push(`Token du jour : ${drop.symbol} ${drop.pct} (plus forte baisse, vague 1).`)
     if (rise) parts.push(`Plus forte hausse : ${rise.symbol} ${rise.pct}.`)
   }
+  if (input.record) parts.push('Nouveau record personnel !')
   parts.push('Robots contre aliens, vagues générées par le marché Solana. Data by CoinGecko.')
   parts.push('Jeu basé sur des données de marché. Pas un conseil d’achat ou de vente.')
   return parts.join(' ')

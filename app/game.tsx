@@ -1,10 +1,11 @@
 import { createPicture } from '@shopify/react-native-skia'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native'
+import { AppState, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { CoinGeckoAttribution } from '@/components/legal'
 import { NeonButton } from '@/components/neon-button'
+import { StateView } from '@/components/state-view'
 import { WaveBanner, type BannerData } from '@/components/wave-banner'
 import { fetchDailyLevel } from '@/src/api/proxy'
 import { getDailyLevel, setDailyLevel } from '@/src/api/session'
@@ -101,8 +102,7 @@ export default function GameScreen() {
   if (!setup) {
     return (
       <SafeAreaView style={[styles.screen, styles.centered]}>
-        <ActivityIndicator color={colors.accent} />
-        <Text style={styles.dim}>Chargement du niveau du jour…</Text>
+        <StateView kind="loading" message="Génération du niveau du jour…" />
         <CoinGeckoAttribution />
       </SafeAreaView>
     )
