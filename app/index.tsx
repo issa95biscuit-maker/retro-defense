@@ -95,6 +95,7 @@ export default function HomeScreen() {
             onPress={() => router.push({ pathname: '/game', params: { mode: 'training', run: String(Date.now()) } })}
           />
           <Btn title="Classement" onPress={() => router.push('/leaderboard')} />
+          <Btn title="Réglages" onPress={() => router.push('/settings')} />
           <Disclaimer />
         </View>
 
