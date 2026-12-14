@@ -1,44 +1,145 @@
 # RETRO Defense
 
-Tower defense mobile **robots contre aliens** (Android natif, Expo / React Native, Solana Mobile).
-Chaque jour (UTC), un **niveau du jour** unique est généré à partir des vraies données de marché CoinGecko de l'écosystème Solana.
+**Tower defense « robots contre aliens » pour Android (Solana Seeker), dont le niveau change chaque jour avec le marché.**
 
-> Jeu basé sur des données de marché. Pas un conseil d'achat ou de vente.
-> On joue pour des points : aucune mise, aucun achat, aucune récompense en crypto.
+Chaque jour (UTC), un **niveau du jour** unique est généré à partir des vraies données CoinGecko de l'écosystème Solana :
+les plus fortes **baisses** deviennent des **vagues d'aliens**, les plus fortes **hausses** renforcent les **robots**,
+et un krach de 20 % ou plus fait apparaître le boss **Rug Mothership**. Le même niveau pour tout le monde, un classement du jour,
+un score **signé avec le wallet** (Mobile Wallet Adapter), et un **mode Cockpit** en vue à la 1re personne.
+
+> **Jeu basé sur des données de marché. Pas un conseil d'achat ou de vente.**
+> On joue pour des points : aucune mise, aucun achat, aucune récompense en crypto, aucune transaction.
 
 **Data by [CoinGecko](https://www.coingecko.com)**
 
-## Structure
-- `/app` — écrans (expo-router)
-- `/src/game` — logique du jeu en TypeScript pur (testée avec Jest)
-- `/src/render` — rendu Skia
-- `/src/theme.ts` — couleurs et tailles
-- `/proxy` — projet Vercel séparé `retro-defense-proxy` (CoinGecko + Upstash Redis)
+- Hackathon : **CoinGecko — Long Tail**, catégorie **Seeker** (appli Android native pour le Solana Seeker / Solana Mobile).
+- Appli native Expo / React Native (pas de WebView, pas de PWA), créée depuis le modèle officiel Solana Mobile `expo-web3js-minimal`.
+- Graphismes originaux dessinés avec Skia (formes néon), aucun élément tiré d'un autre jeu.
 
-## Démarrer
-```bash
-cp .env.example .env          # EXPO_PUBLIC_PROXY_URL
-npm install
-npm test
-npm run android               # build de dev sur émulateur / appareil
-```
-Proxy :
-```bash
-cd proxy && npm install && npm test
-```
-Variables du proxy (posées dans Vercel, en Sensitive) : voir `proxy/.env.example`.
+## Captures
 
-_README complet à l'étape J5._
+_À ajouter (dossier `docs/screenshots/`) : accueil avec le niveau du jour, grille en jeu, boss, Cockpit, résultats, classement._
+
+| Accueil   | Jeu       | Cockpit   | Résultats |
+| --------- | --------- | --------- | --------- |
+| _capture_ | _capture_ | _capture_ | _capture_ |
+
+## Comment se joue une partie
+
+- Grille de **5 couloirs × 9 cases** en paysage. Les aliens arrivent par la droite ; s'ils atteignent la gauche, c'est perdu.
+- Énergie : 50 au départ, +25 toutes les 8 s. Robots :
+  - **Générateur** (50 ⚡, 100 PV) : +25 ⚡ toutes les 6 s.
+  - **Laser** (100 ⚡, 120 PV) : 20 dégâts/s sur l'alien le plus proche de son couloir.
+  - **Bouclier** (75 ⚡, 600 PV) : bloque les aliens.
+  - Recharge de 5 s par type, recyclage (appui long) remboursé à 50 %.
+- Aliens : **Rapide** (100 PV, vitesse 1,6), **Tank** (300 PV, 0,7), **Volant** (120 PV, 1,2, passe au-dessus du 1er Bouclier), boss **Rug Mothership**.
+- **Cockpit** (une fois par partie, à partir de la vague 2 ou à l'arrivée du boss) : 15 s en vue 1re personne, on touche les aliens
+  qui grossissent à l'approche (+30 par alien, -10 ⚡ si un alien passe ; le Mothership encaisse 6 tirs, +150).
+- **Score** = éliminés × 10 + énergie restante + 500 en cas de victoire + points Cockpit.
+- Pause, vitesse ×2, vibrations (désactivables dans Réglages).
+
+## Comment le niveau du jour est généré
+
+Le proxy (`proxy/lib/level.ts`, fonction pure `generateLevel`, testée) lit deux appels CoinGecko :
+`/coins/markets?vs_currency=usd&category=solana-ecosystem&order=market_cap_desc&per_page=100&price_change_percentage=24h`
+et `/simple/price?ids=solana&vs_currencies=usd&include_24hr_change=true`. Tous les réglages sont dans `proxy/lib/balance.ts` :
+
+| Règle               | Valeur (balance.ts)                                                                                                                                        |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tokens retenus      | variation 24 h connue et volume 24 h ≥ 500 000 $ (`MIN_VOLUME`)                                                                                            |
+| Vagues d'aliens     | les **6** plus fortes baisses (`ALIEN_WAVES`), la pire en premier                                                                                          |
+| Type d'alien        | **Tank** si le token est dans le top 30 de la catégorie (`TANK_TOP_RANK`), sinon **Volant** si la baisse dépasse 15 % (`FLYER_DROP_PCT`), sinon **Rapide** |
+| PV d'un alien       | PV de base × min(1 + \|variation\| / 20, 3) (`HP_CHANGE_DIVISOR`, `HP_MULT_CAP`)                                                                           |
+| Aliens par vague    | min(4 + arrondi(volume / 5 M$), 12) (`BASE_COUNT`, `VOLUME_PER_ALIEN`, `MAX_COUNT`)                                                                        |
+| Bonus robots        | les 3 plus fortes hausses (hors aliens) → Générateur, Laser, Bouclier ; bonus = min(variation, 50) %                                                       |
+| Marché baissier     | si le SOL baisse sur 24 h : +1 vague, intervalle 25 s × 0,9                                                                                                |
+| Boss Rug Mothership | si la pire baisse est ≤ -20 % (`BOSS_DROP_PCT`), PV = 40 × 100                                                                                             |
+| Donnée absente      | reste `null` et s'affiche **« n/d »**, jamais 0                                                                                                            |
+
+Le niveau est mis en cache dans Redis (`rd:level:AAAA-MM-JJ`, écriture unique) : tout le monde joue le même niveau ce jour-là.
+Si CoinGecko ne répond pas, le proxy sert le dernier niveau (marqué « données d'hier ») ; sinon l'appli propose l'**Entraînement** (niveau fixe, non classé).
+
+## Architecture
+
+```
+Appli Android (Expo SDK 58, React Native, Skia)          Proxy Vercel « retro-defense-proxy »
+┌───────────────────────────────────────────┐           ┌─────────────────────────────────────┐
+│ app/          écrans expo-router           │  HTTPS    │ api/daily-level   niveau du jour      │
+│   index · game · results · leaderboard ·   │ ───────►  │ api/markets       marchés (60 s)     │
+│   settings                                 │           │ api/leaderboard   top 50 du jour      │
+│ src/game/     moteur pur (pas fixe 60 Hz), │           │ api/score         score signé         │
+│               cockpit, helpers (Jest)      │           │ lib/level.ts + balance.ts (pur)       │
+│ src/render/   rendu Skia impératif         │           │ lib/score/ (tweetnacl + bs58)         │
+│ src/api/      proxy, message signé, envoi  │           │ Upstash Redis (cache, nonces, zset)   │
+│ MWA           signIn / signMessages        │           └──────────────┬──────────────────────┘
+└───────────────────────────────────────────┘                          │ clé API côté serveur
+                                                                        ▼
+                                                              CoinGecko Pro API
+```
+
+- `src/game/` : moteur de grille en TypeScript pur (état JSON sérialisable, pas fixe 60 ticks/s), logique du Cockpit (pool d'objets fixe), adaptation du niveau du jour, helpers d'interface. Couvert par Jest.
+- `src/render/` : chaque frame est dessinée dans une `SkPicture` (formes et peintures pré-créées, aucune allocation d'élément React par frame).
+- `src/theme.ts` : toutes les couleurs et tailles. `proxy/lib/balance.ts` : tous les réglages de génération et de score.
+- `src/api/scoreMessage.ts` est une copie identique de `proxy/lib/score/message.ts` (un test le vérifie).
+
+### Score signé
+
+1. L'appli construit exactement `RETRO Defense | date:AAAA-MM-JJ | score:N | wallet:ADRESSE | nonce:UUID` (date du jour UTC, nonce UUID v4).
+2. Le wallet le signe via MWA `signMessages` (**aucune transaction**). La signature est vérifiée localement puis encodée en base58.
+3. `POST /api/score` avec `{ message, signature, publicKey }`. Le proxy vérifie la signature ed25519, la date, le nonce unique,
+   la plausibilité du score (bornée par le niveau du jour), le quota (10 envois par jour et par wallet) et garde le meilleur score par wallet.
+   Réponses affichées en français : 200 (record ou non), 400, 401, 409, 413, 422, 429, 503, réseau indisponible (n/d).
 
 ## API du proxy
-- `GET /api/daily-level` — niveau du jour (même niveau pour tout le monde, cache Redis `rd:level:AAAA-MM-JJ`).
+
+- `GET /api/daily-level` — niveau du jour (cache Redis `rd:level:AAAA-MM-JJ`, repli `stale: true`, sinon `{ available: false }`).
 - `GET /api/markets` — liste allégée des marchés (cache 60 s).
 - `GET /api/leaderboard?date=AAAA-MM-JJ` — top 50 du jour.
-- `POST /api/score` — corps `{ message, signature, publicKey }`. Le message signé par le wallet (MWA `signMessages`) est exactement
-  `RETRO Defense | date:AAAA-MM-JJ | score:N | wallet:ADRESSE | nonce:UUID` (voir `src/api/scoreMessage.ts`, identique à `proxy/lib/score/message.ts`).
-  Le proxy vérifie la signature (tweetnacl + bs58), la date du jour (UTC), le nonce unique, la plausibilité du score (borné par le niveau du jour),
-  le quota (10 envois par jour et par wallet) et garde le meilleur score par wallet. Réglages dans `proxy/lib/balance.ts`.
-  Réponses : 200, 400, 401, 409 (nonce déjà utilisé), 413, 422 (score refusé), 429, 503.
+- `POST /api/score` — voir « Score signé ». Limite de 30 requêtes/min par IP sur toutes les routes.
+
+## Lancer et tester
+
+```bash
+# Appli
+cp .env.example .env              # EXPO_PUBLIC_PROXY_URL
+npm install
+npm test                          # Jest (moteur, cockpit, helpers, message signé, envoi du score)
+npx tsc --noEmit && npm run lint:check
+npm run android                   # build de dev sur appareil / émulateur (Fake Wallet ou Seed Vault)
+
+# APK de test (profil "preview" d'eas.json → APK installable)
+eas build -p android --profile preview --local
+
+# Proxy
+cd proxy && npm install && npm test
+npm run level:sample              # affiche un niveau d'exemple (données de test)
+```
+
+Checklist de test sur téléphone : [`TESTING.md`](TESTING.md). Script de la vidéo de démo : [`docs/VIDEO_SCRIPT.md`](docs/VIDEO_SCRIPT.md).
+
+## Variables d'environnement (noms seulement)
+
+| Où                                  | Variable                                             | Rôle                                                              |
+| ----------------------------------- | ---------------------------------------------------- | ----------------------------------------------------------------- |
+| Appli (`.env`, compilée dans l'APK) | `EXPO_PUBLIC_PROXY_URL`                              | URL publique du proxy. **Seule variable de l'appli, aucune clé.** |
+| Proxy (Vercel, « Sensitive »)       | `COINGECKO_API_KEY`                                  | clé CoinGecko Pro (jamais côté appli)                             |
+| Proxy                               | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | cache, nonces, classement                                         |
+| Proxy (optionnel)                   | `ALLOWED_ORIGIN`                                     | origine web autorisée en CORS (vide pour l'appli native)          |
+
+## Sécurité
+
+- **Aucun secret dans le dépôt, l'APK ou les logs.** La clé CoinGecko et les jetons Upstash ne vivent que dans Vercel ; l'appli ne connaît que l'URL du proxy.
+  La compilation vérifie qu'aucune chaîne `api-key`, `x-cg` ou `UPSTASH` n'apparaît dans le bundle.
+- `.gitignore` exclut `.env*`, `*.keystore`, `*.jks`, `credentials.json`, etc. L'APK de publication est signé par le porteur du projet, hors du dépôt.
+- Wallet : connexion Sign-In With Solana (une seule demande, aucune transaction) ; le score est une **signature de message**, jamais une transaction.
+- Proxy : limite de débit par IP (Upstash Ratelimit), erreurs génériques sans détail interne, taille de corps limitée, nonce à usage unique,
+  date du jour imposée, score borné par le niveau du jour, quota quotidien par wallet. Pas d'en-tête CORS par défaut.
+- Données : une valeur manquante reste « n/d », jamais 0. Mention « Data by CoinGecko » sur chaque écran.
 
 ## Workflow Git
-Branche `dev`, puis Pull Request vers `main`. Aucun push direct sur `main`.
+
+Branche `dev`, puis Pull Request vers `main`. Aucun push direct sur `main`, jamais de force-push.
+
+---
+
+Jeu basé sur des données de marché. Pas un conseil d'achat ou de vente. Data by CoinGecko.

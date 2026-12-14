@@ -50,3 +50,7 @@ app-example
 signing-key-info.txt
 proxy/.vercel
 .vercel
+
+# EAS / signature (jamais dans le dépôt)
+credentials.json
+*.p12
