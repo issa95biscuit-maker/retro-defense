@@ -6,6 +6,7 @@ import { NeonButton } from '@/components/neon-button'
 import { Panel } from '@/components/panel'
 import { PixelTitle } from '@/components/pixel-title'
 import { Screen } from '@/components/screen'
+import Animated, { FlipInXUp } from 'react-native-reanimated'
 import { ScoreSubmit } from '@/components/score-submit'
 import { getDailyLevel } from '@/src/api/session'
 import { recordBest, type BestUpdate } from '@/src/best'
@@ -84,9 +85,11 @@ export default function ResultsScreen() {
     <Screen>
       <View style={styles.row}>
         <View style={styles.col}>
-          <PixelTitle size="xxl" color={victory ? 'accent' : 'danger'}>
-            {victory ? 'VICTOIRE !' : 'DÉFAITE'}
-          </PixelTitle>
+          <Animated.View entering={FlipInXUp.duration(sizes.ui3d.flipMs * 1.5)}>
+            <PixelTitle size="xxl" color={victory ? 'accent' : 'danger'}>
+              {victory ? 'VICTOIRE !' : 'DÉFAITE'}
+            </PixelTitle>
+          </Animated.View>
           <Text style={styles.dim}>
             {mode === 'daily' ? `Niveau du jour ${date ?? 'n/d'} (UTC)` : 'Entraînement'} · vagues {int(p.waves)}/
             {int(p.totalWaves)}

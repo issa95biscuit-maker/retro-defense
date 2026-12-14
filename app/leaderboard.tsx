@@ -9,6 +9,7 @@ import { Panel } from '@/components/panel'
 import { PixelTitle } from '@/components/pixel-title'
 import { Screen } from '@/components/screen'
 import { StateView } from '@/components/state-view'
+import Animated, { FlipInXUp } from 'react-native-reanimated'
 import { fetchLeaderboard, utcToday, type LeaderboardResult } from '@/src/api/proxy'
 import { colors, fonts, sizes, space } from '@/src/theme'
 
@@ -74,11 +75,14 @@ export default function LeaderboardScreen() {
             <FlatList
               data={res.top}
               keyExtractor={(r) => r.wallet}
-              renderItem={({ item }) => {
+              renderItem={({ item, index }) => {
                 const mine = item.wallet === me
                 const medal = item.rank >= 1 && item.rank <= 3 ? RANK_COLOR[item.rank - 1] : null
                 return (
-                  <View
+                  <Animated.View
+                    entering={FlipInXUp.delay(
+                      Math.min(index, sizes.ui3d.rowStaggerMax) * sizes.ui3d.rowStaggerMs,
+                    ).duration(sizes.ui3d.flipMs)}
                     style={[styles.line, mine && styles.mine]}
                     accessible
                     accessibilityLabel={`Rang ${item.rank}, ${mine ? 'vous' : ellipsify(item.wallet)}, ${item.score} points`}
@@ -89,7 +93,7 @@ export default function LeaderboardScreen() {
                       {mine ? '  (vous)' : ''}
                     </Text>
                     <Text style={[styles.score, medal ? { color: medal } : null]}>{item.score}</Text>
-                  </View>
+                  </Animated.View>
                 )
               }}
             />

@@ -79,6 +79,10 @@ export function NeonButton({
             borderBottomColor: edge,
             borderBottomWidth: pressed ? 1 : sizes.edge,
             marginTop: pressed ? sizes.edge - 1 : 0,
+            transform: [
+              { perspective: sizes.ui3d.perspective },
+              { rotateX: (pressed ? sizes.ui3d.pressTiltDeg : 0) + 'deg' },
+            ],
           },
           variant === 'ghost' && styles.ghost,
           style,
