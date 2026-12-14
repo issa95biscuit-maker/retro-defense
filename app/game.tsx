@@ -45,8 +45,10 @@ import {
   spawnParticles,
   spawnPopup,
   spawnRing,
+  streak,
   triggerShake,
 } from '@/src/render/fx'
+import { playSfx, startMusic, stopMusic } from '@/src/audio/sound'
 import { haptic } from '@/src/render/haptics'
 import { resetCamera, screenToCell, startCrtOff, triggerCamera } from '@/src/render/camera'
 import { computeBoardView, projectPoint, type BoardView } from '@/src/render/projection'
@@ -219,6 +221,7 @@ function GameView({ setup }: { setup: Setup }) {
     cockpitUsedRef.current = true
     cockpitOpenRef.current = true
     setCockpitOpen(true)
+    playSfx('cockpit')
   }, [])
 
   const finish = useCallback(
@@ -251,6 +254,7 @@ function GameView({ setup }: { setup: Setup }) {
         switch (e.type) {
           case 'placed':
             haptic.placed()
+            playSfx('click')
             registerPlaced(now, e.col, e.lane, e.robot)
             break
           case 'recycled':
@@ -258,17 +262,21 @@ function GameView({ setup }: { setup: Setup }) {
             break
           case 'killed':
             haptic.killed()
+            playSfx(e.boss ? 'boss' : 'kill')
             registerKill(now, e.x, e.lane, e.alien, e.boss)
+            if (streak.count >= G.fx.comboMinShow) playSfx('combo')
             if (e.boss) triggerShake(now, G.fx.shakeBossKill)
             break
           case 'robotDestroyed':
             haptic.robotDestroyed()
+            playSfx('hit')
             spawnRing(e.col + 0.5, e.lane + 0.5, now, 'danger')
             spawnParticles(e.col + 0.5, e.lane + 0.5, G.fx.killParticles, 'danger', now)
             spawnPopup(e.col + 0.5, e.lane + 0.3, 'PERDU', 'danger', now)
             triggerShake(now, G.fx.shakeRobotLost)
             break
           case 'waveStart': {
+            playSfx('wave')
             const v = layoutRef.current
             if (v) {
               projectPoint(v, v.span * 0.8, v.lanes / 2, focus)
@@ -284,6 +292,7 @@ function GameView({ setup }: { setup: Setup }) {
           }
           case 'bossSpawned':
             haptic.boss()
+            playSfx('boss')
             triggerShake(now, G.fx.shakeBossSpawn)
             if (layoutRef.current) {
               projectPoint(layoutRef.current, layoutRef.current.cols + 0.3, e.lane + 0.5, focus)
@@ -300,12 +309,16 @@ function GameView({ setup }: { setup: Setup }) {
             break
           case 'victory':
             haptic.victory()
+            playSfx('victory')
+            stopMusic()
             registerVictory(now, GAME_CONFIG.grid.cols, GAME_CONFIG.grid.lanes)
             if (layoutRef.current)
               triggerCamera('victory', now, layoutRef.current.width / 2, layoutRef.current.height / 2)
             break
           case 'defeat':
             haptic.defeat()
+            playSfx('defeat')
+            stopMusic()
             triggerShake(now, G.fx.shakeDefeat)
             startCrtOff(now)
             break
@@ -383,6 +396,12 @@ function GameView({ setup }: { setup: Setup }) {
   useEffect(() => {
     selectedRef.current = selected
   }, [selected])
+
+  // musique de partie (boucle) : coupée en fin de partie et en quittant l'écran
+  useEffect(() => {
+    startMusic()
+    return () => stopMusic()
+  }, [])
 
   // message de démarrage (données indisponibles / périmées) : masqué après quelques secondes
   useEffect(() => {

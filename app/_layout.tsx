@@ -1,6 +1,7 @@
 import { useFonts } from 'expo-font'
 import { Stack } from 'expo-router'
 import { useEffect } from 'react'
+import { initSound } from '@/src/audio/sound'
 import { loadSettings } from '@/src/settings'
 import { StatusBar } from 'expo-status-bar'
 import 'react-native-reanimated'
@@ -14,6 +15,7 @@ export default function RootLayout() {
   })
   useEffect(() => {
     void loadSettings()
+    initSound()
   }, [])
   // Si la police échoue à se charger, le jeu démarre quand même avec la police système.
   if (!fontsLoaded && !fontError) return null

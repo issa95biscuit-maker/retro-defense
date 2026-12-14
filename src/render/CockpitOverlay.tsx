@@ -12,6 +12,7 @@ import {
 import { CoinGeckoAttribution } from '@/components/legal'
 import { colors, sizes } from '@/src/theme'
 import { drawCockpit, type CockpitFx } from './drawCockpit'
+import { playSfx } from '@/src/audio/sound'
 import { haptic } from './haptics'
 import { PictureCanvas, type PictureSink } from './PictureCanvas'
 
@@ -123,9 +124,15 @@ export function CockpitOverlay({
       fx.current.shotY = y
       fx.current.shotAt = performance.now()
       const events = tapCockpit(s, x / w, y / h)
+      playSfx('shoot')
       for (const ev of events) {
-        if (ev.type === 'hit' || ev.type === 'bossHit') haptic.hit()
-        else if (ev.type === 'mothershipDown') haptic.robotDestroyed()
+        if (ev.type === 'hit' || ev.type === 'bossHit') {
+          haptic.hit()
+          playSfx('hit')
+        } else if (ev.type === 'mothershipDown') {
+          haptic.robotDestroyed()
+          playSfx('kill')
+        }
       }
     }
   }

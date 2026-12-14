@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Animated, Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native'
+import { playSfx } from '@/src/audio/sound'
 import { haptic } from '@/src/render/haptics'
 import { colors, fonts, sizes } from '@/src/theme'
 
@@ -66,6 +67,7 @@ export function NeonButton({
         disabled={disabled}
         onPress={() => {
           haptic.tap()
+          playSfx('click')
           onPress?.()
         }}
         hitSlop={4}
