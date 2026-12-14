@@ -1,31 +1,25 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, Text, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { SafeAreaView } from 'react-native-safe-area-context'
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
-import { colors, sizes } from '@/src/theme'
+import { colors, fonts, sizes, space } from '@/src/theme'
 import { fetchDailyLevel, fmtPct, PROXY_URL } from '@/src/api/proxy'
 import { setDailyLevel } from '@/src/api/session'
 import { levelLabels } from '@/src/game/view'
 import { CoinGeckoAttribution, Disclaimer } from '@/components/legal'
-import type { LevelResult } from '@/src/game/level-types'
+import { HeroArt } from '@/components/hero-art'
+import { NeonButton } from '@/components/neon-button'
+import { Panel } from '@/components/panel'
+import { Logo } from '@/components/pixel-title'
+import { Screen } from '@/components/screen'
+import { StateView } from '@/components/state-view'
+import type { DailyLevel, LevelResult } from '@/src/game/level-types'
 import { AppConfig } from '@/constants/app-config'
 import { formatError } from '@/utils/format-error'
 
 const short = (a: string) => `${a.slice(0, 4)}…${a.slice(-4)}`
-
-function Btn({ title, onPress, disabled }: { title: string; onPress?: () => void; disabled?: boolean }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      disabled={disabled}
-      onPress={onPress}
-      style={[styles.btn, disabled && { backgroundColor: colors.buttonDisabled }]}
-    >
-      <Text style={[styles.btnText, disabled && { color: colors.textDim }]}>{title}</Text>
-    </Pressable>
-  )
-}
+const ALIEN_COLOR: Record<string, string> = { rapide: colors.fast, tank: colors.tank, volant: colors.flyer }
+const ALIEN_FR: Record<string, string> = { rapide: 'RAPIDE', tank: 'TANK', volant: 'VOLANT' }
 
 export default function HomeScreen() {
   const { account, connect, disconnect, signIn } = useMobileWallet()
@@ -72,105 +66,192 @@ export default function HomeScreen() {
   }
 
   const ok = level?.kind === 'ok' ? level.level : null
-  const labels = levelLabels(ok)
+  const play = (mode: 'daily' | 'training') =>
+    router.push({ pathname: '/game', params: { mode, run: String(Date.now()) } })
 
   return (
-    <SafeAreaView style={styles.screen}>
-      <ScrollView contentContainerStyle={styles.row}>
-        <View style={styles.col}>
-          <Text style={styles.logo}>RETRO Defense</Text>
-          <Text style={styles.dim}>Robots contre aliens — niveau du jour généré par le marché</Text>
-          <Btn
-            title={account ? `Déconnecter ${short(account.address.toString())}` : 'Connecter le wallet'}
+    <Screen>
+      <View style={styles.row}>
+        <View style={styles.left}>
+          <Logo />
+          <Text style={styles.tag}>Robots contre aliens · le marché crée ton niveau du jour</Text>
+          <HeroArt />
+          <NeonButton
+            title="▶ JOUER LE NIVEAU DU JOUR"
+            disabled={!ok}
+            pulse={!!ok}
+            accessibilityLabel="Jouer le niveau du jour"
+            onPress={() => play('daily')}
+          />
+          {!ok ? (
+            <Text style={styles.hint}>
+              {level === null ? 'Chargement du niveau du jour…' : 'Niveau du jour indisponible : lance l’Entraînement.'}
+            </Text>
+          ) : null}
+          <View style={styles.btnRow}>
+            <NeonButton
+              small
+              variant="ghost"
+              title="ENTRAÎNEMENT"
+              style={styles.flex}
+              onPress={() => play('training')}
+            />
+            <NeonButton
+              small
+              variant="ghost"
+              title="CLASSEMENT"
+              style={styles.flex}
+              onPress={() => router.push('/leaderboard')}
+            />
+            <NeonButton
+              small
+              variant="ghost"
+              title="RÉGLAGES"
+              style={styles.flex}
+              onPress={() => router.push('/settings')}
+            />
+          </View>
+          <NeonButton
+            small
+            variant="ghost"
+            title={account ? 'DÉCONNECTER ' + short(account.address.toString()) : 'CONNECTER LE WALLET'}
+            accessibilityLabel={account ? 'Déconnecter le wallet' : 'Connecter le wallet'}
             onPress={() => void onConnect()}
           />
-          {msg ? <Text style={styles.dim}>{msg}</Text> : null}
-          <Btn
-            title="Jouer au niveau du jour"
-            disabled={!ok}
-            onPress={() => router.push({ pathname: '/game', params: { mode: 'daily', run: String(Date.now()) } })}
-          />
-          <Btn
-            title="Entraînement"
-            onPress={() => router.push({ pathname: '/game', params: { mode: 'training', run: String(Date.now()) } })}
-          />
-          <Btn title="Classement" onPress={() => router.push('/leaderboard')} />
-          <Btn title="Réglages" onPress={() => router.push('/settings')} />
-          <Disclaimer />
+          {msg ? <Text style={styles.hint}>{msg}</Text> : null}
         </View>
 
-        <View style={[styles.col, styles.panel]}>
-          <Text style={styles.h2}>Niveau du jour</Text>
-          {level === null ? (
-            <Text style={styles.dim}>Chargement…</Text>
-          ) : ok ? (
-            <>
-              <Text style={styles.txt}>Date (UTC) : {ok.date}</Text>
-              <Text style={styles.txt}>
-                Vagues : {(ok.waves ?? []).length} · Boss :{' '}
-                {ok.boss ? `Rug Mothership (${ok.boss.token?.symbol ?? 'n/d'})` : 'non'}
-              </Text>
-              <Text style={styles.txt}>Données : {ok.dataTimestamp ?? 'n/d'}</Text>
-              {(ok.waves ?? []).map((w, i) => {
-                const l = labels.waves[i]
-                return (
-                  <Text key={i} style={styles.small}>
-                    Vague {i + 1} :{' '}
-                    <Text style={{ color: l?.down ? colors.down : l?.down === false ? colors.up : colors.textDim }}>
-                      {l ? l.symbol + ' ' + l.pct : 'n/d'}
-                    </Text>{' '}
-                    → {w?.count ?? 'n/d'} × {w?.alienType ?? 'n/d'}
-                  </Text>
-                )
-              })}
-              {(ok.robotBuffs ?? []).map((b) => (
-                <Text key={b.robot} style={styles.small}>
-                  Bonus {b.robot} :{' '}
-                  <Text style={{ color: colors.up }}>
-                    {(b.token?.symbol ?? 'n/d').toUpperCase()} {fmtPct(b.token?.change24h)}
-                  </Text>
-                </Text>
-              ))}
-              {ok.stale ? <Text style={{ color: colors.warn }}>Données d’hier (CoinGecko indisponible)</Text> : null}
-            </>
-          ) : (
-            <>
-              <Text style={{ color: colors.warn }}>Données de marché indisponibles.</Text>
-              <Text style={styles.dim}>Entraînement disponible (sans données de marché).</Text>
-              {!PROXY_URL ? <Text style={styles.dim}>EXPO_PUBLIC_PROXY_URL non défini.</Text> : null}
-              <Btn title="Réessayer" onPress={reload} />
-            </>
-          )}
+        <View style={styles.right}>
+          <Panel title="NIVEAU DU JOUR" tone="magenta">
+            {level === null ? (
+              <StateView kind="loading" message="Lecture des marchés CoinGecko" />
+            ) : ok ? (
+              <DailyCard level={ok} />
+            ) : (
+              <StateView
+                kind="offline"
+                title="DONNÉES INDISPONIBLES"
+                message={
+                  PROXY_URL
+                    ? 'Impossible de joindre le serveur de niveaux. L’Entraînement reste disponible.'
+                    : 'EXPO_PUBLIC_PROXY_URL non défini. L’Entraînement reste disponible.'
+                }
+                onRetry={reload}
+              />
+            )}
+          </Panel>
           <CoinGeckoAttribution style={styles.attr} />
         </View>
-      </ScrollView>
-    </SafeAreaView>
+      </View>
+      <Disclaimer />
+    </Screen>
+  )
+}
+
+function DailyCard({ level }: { level: DailyLevel }) {
+  const labels = levelLabels(level)
+  const sol = level.sol?.change24h ?? null
+  const solColor = sol === null ? colors.textDim : sol < 0 ? colors.down : colors.up
+  const waves = level.waves ?? []
+  return (
+    <View style={styles.card}>
+      <View style={styles.kpis}>
+        <Kpi label="SOL 24 H" value={(sol === null ? '' : sol < 0 ? '▼ ' : '▲ ') + fmtPct(sol)} color={solColor} />
+        <Kpi label="VAGUES" value={String(waves.length)} color={colors.warn} />
+        <Kpi label="BOSS" value={level.boss ? 'OUI' : 'NON'} color={level.boss ? colors.boss : colors.textDim} />
+      </View>
+      {level.bearMarket ? <Text style={[styles.badge, { color: colors.danger }]}>MARCHÉ BAISSIER</Text> : null}
+      <View style={styles.chips}>
+        {waves.map((w, i) => {
+          const l = labels.waves[i]
+          const ac = ALIEN_COLOR[w?.alienType ?? ''] ?? colors.textDim
+          return (
+            <View key={i} style={[styles.chip, { borderColor: ac }]}>
+              <Text style={styles.chipHead}>
+                V{i + 1} <Text style={{ color: ac }}>{ALIEN_FR[w?.alienType ?? ''] ?? 'N/D'}</Text> ×{w?.count ?? 'n/d'}
+              </Text>
+              <Text
+                style={[
+                  styles.chipTok,
+                  { color: l?.down ? colors.down : l?.down === false ? colors.up : colors.textDim },
+                ]}
+                numberOfLines={1}
+              >
+                {l ? l.symbol + ' ' + l.pct : 'n/d'}
+              </Text>
+            </View>
+          )
+        })}
+      </View>
+      {level.boss ? (
+        <Text style={styles.small}>
+          Rug Mothership :{' '}
+          <Text style={{ color: colors.boss }}>
+            {labels.boss ? labels.boss.symbol + ' ' + labels.boss.pct : (level.boss.token?.symbol ?? 'n/d')}
+          </Text>
+        </Text>
+      ) : null}
+      {(level.robotBuffs ?? []).map((b) => (
+        <Text key={b.robot} style={styles.small}>
+          Bonus {b.robot} :{' '}
+          <Text style={{ color: colors.up }}>
+            {(b.token?.symbol ?? 'n/d').toUpperCase()} {fmtPct(b.token?.change24h)}
+          </Text>
+        </Text>
+      ))}
+      <Text style={styles.dim}>
+        {level.date} (UTC) · données {level.dataTimestamp ? level.dataTimestamp.slice(0, 16).replace('T', ' ') : 'n/d'}
+      </Text>
+      {level.stale ? <Text style={{ color: colors.warn }}>Données d’hier (CoinGecko indisponible)</Text> : null}
+    </View>
+  )
+}
+
+function Kpi({ label, value, color }: { label: string; value: string; color: string }) {
+  return (
+    <View style={styles.kpi} accessible accessibilityLabel={label + ' ' + value}>
+      <Text style={styles.kpiLabel}>{label}</Text>
+      <Text style={[styles.kpiValue, { color }]} numberOfLines={1}>
+        {value}
+      </Text>
+    </View>
   )
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg },
-  row: { flexDirection: 'row', gap: sizes.gap * 2, padding: sizes.pad * 2 },
-  col: { flex: 1, gap: sizes.gap },
-  panel: {
-    backgroundColor: colors.panel,
-    borderColor: colors.panelBorder,
+  row: { flexDirection: 'row', gap: space.xl },
+  left: { flex: 1, gap: space.md },
+  right: { flex: 1, gap: space.sm },
+  flex: { flex: 1 },
+  btnRow: { flexDirection: 'row', gap: space.sm },
+  tag: { color: colors.textDim, fontSize: sizes.font.sm },
+  hint: { color: colors.textDim, fontSize: sizes.font.xs },
+  attr: { color: colors.accent, fontSize: sizes.font.sm, textDecorationLine: 'underline' },
+  card: { gap: space.sm },
+  kpis: { flexDirection: 'row', gap: space.sm },
+  kpi: {
+    flex: 1,
     borderWidth: 1,
+    borderColor: colors.panelBorder,
     borderRadius: sizes.radius,
-    padding: sizes.pad,
+    padding: space.sm,
+    gap: space.xs,
+    backgroundColor: colors.bg,
   },
-  logo: { color: colors.accent, fontSize: sizes.font.xl, fontWeight: '800', letterSpacing: 2 },
-  h2: { color: colors.text, fontSize: sizes.font.lg, fontWeight: '700' },
-  txt: { color: colors.text, fontSize: sizes.font.md },
-  dim: { color: colors.textDim, fontSize: sizes.font.sm },
+  kpiLabel: { color: colors.textDim, fontFamily: fonts.pixel, fontSize: sizes.pixel.xs },
+  kpiValue: { fontFamily: fonts.pixel, fontSize: sizes.pixel.sm },
+  badge: { fontFamily: fonts.pixel, fontSize: sizes.pixel.xs },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
+  chip: {
+    borderWidth: 1,
+    borderRadius: sizes.radius / 2,
+    paddingHorizontal: space.sm,
+    paddingVertical: space.xs,
+    backgroundColor: colors.bg,
+    minWidth: 96,
+  },
+  chipHead: { color: colors.text, fontFamily: fonts.pixel, fontSize: sizes.pixel.xs },
+  chipTok: { fontSize: sizes.font.xs, marginTop: 2 },
   small: { color: colors.text, fontSize: sizes.font.sm },
-  attr: { color: colors.accent, fontSize: sizes.font.sm, textDecorationLine: 'underline', marginTop: sizes.gap },
-  btn: {
-    height: sizes.buttonHeight,
-    borderRadius: sizes.radius,
-    backgroundColor: colors.button,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  btnText: { color: colors.buttonText, fontSize: sizes.font.md, fontWeight: '700' },
+  dim: { color: colors.textDim, fontSize: sizes.font.xs },
 })
