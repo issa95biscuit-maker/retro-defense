@@ -49,3 +49,28 @@ export const BOSS_DROP_PCT = 20;
 /** PV du boss = BOSS_HP_MULT × BOSS_HP_BASE. */
 export const BOSS_HP_MULT = 40;
 export const BOSS_HP_BASE = BASE_HP.rapide;
+
+// ---------------------------------------------------------------- score signé (POST /api/score)
+
+/** Envois acceptés par wallet et par jour (UTC). */
+export const SCORE_MAX_SUBMISSIONS_PER_DAY = 10;
+/** Durées de vie Redis (secondes). */
+export const SCORE_NONCE_TTL_S = 2 * 24 * 3600;
+export const SCORE_SUBMISSIONS_TTL_S = 2 * 24 * 3600;
+export const SCORE_LEADERBOARD_TTL_S = 30 * 24 * 3600;
+/** Taille maximale du corps de la requête (octets). */
+export const SCORE_MAX_BODY_BYTES = 2048;
+
+/** Plausibilité : score max = éliminés × SCORE_KILL_POINTS + énergie max + bonus de victoire + points cockpit max. */
+export const SCORE_KILL_POINTS = 10;
+export const SCORE_VICTORY_BONUS = 500;
+/** Énergie maximale restante en fin de partie. */
+export const SCORE_ENERGY_CAP = 3000;
+/** Points cockpit maximum sur toute une partie (session de mi-partie + session du boss). */
+export const SCORE_COCKPIT_CAP = 1500;
+/** Éliminations autorisées quand le niveau du jour est inconnu. */
+export const SCORE_DEFAULT_MAX_KILLS = 400;
+/** Plafond dur d'éliminations, quel que soit le niveau. */
+export const SCORE_MAX_KILLS_CAP = 2000;
+/** Le boss compte pour ce nombre d'éliminations. */
+export const SCORE_BOSS_KILLS = 1;
