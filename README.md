@@ -18,11 +18,17 @@ un score **signé avec le wallet** (Mobile Wallet Adapter), et un **mode Cockpit
 
 ## Captures
 
-_À ajouter (dossier `docs/screenshots/`) : accueil avec le niveau du jour, grille en jeu, boss, Cockpit, résultats, classement._
+> **Rendu hors appareil** : ces images sont produites sans téléphone par `npm run render:docs` (moteur de jeu et fonctions de dessin **réels** de l'appli, exécutés sur CanvasKit/Skia dans Node, thème `src/theme.ts`). Les vraies captures du Seeker remplaceront ces images (dossier `docs/images/`).
 
-| Accueil   | Jeu       | Cockpit   | Résultats |
-| --------- | --------- | --------- | --------- |
-| _capture_ | _capture_ | _capture_ | _capture_ |
+| Jeu (niveau du jour réel, 14/12/2026)       | Jour de krach avec boss Rug Mothership (données de test) |
+| ------------------------------------------- | -------------------------------------------------------- |
+| ![Jeu](docs/images/game-niveau-du-jour.png) | ![Boss](docs/images/game-boss-krach.png)                 |
+
+| Cockpit (1re personne, 15 s)        | Cockpit : boss Rug Mothership                 |
+| ----------------------------------- | --------------------------------------------- |
+| ![Cockpit](docs/images/cockpit.png) | ![Cockpit boss](docs/images/cockpit-boss.png) |
+
+_À ajouter depuis le téléphone : accueil, résultats (score signé), classement._
 
 ## Comment se joue une partie
 
@@ -105,6 +111,7 @@ cp .env.example .env              # EXPO_PUBLIC_PROXY_URL
 npm install
 npm test                          # Jest (moteur, cockpit, helpers, message signé, envoi du score)
 npx tsc --noEmit && npm run lint:check
+npm run render:docs              # régénère les images de docs/images (rendu hors appareil)
 npm run android                   # build de dev sur appareil / émulateur (Fake Wallet ou Seed Vault)
 
 # APK de test (profil "preview" d'eas.json → APK installable)
@@ -145,5 +152,6 @@ Branche `dev`, puis Pull Request vers `main`. Aucun push direct sur `main`, jama
 Jeu basé sur des données de marché. Pas un conseil d'achat ou de vente. Data by CoinGecko.
 
 ### Fonctionnement sans variables d'environnement
+
 - Sans `COINGECKO_API_KEY`, le proxy utilise l'API publique CoinGecko sans clé (`https://api.coingecko.com/api/v3`, mêmes endpoints et paramètres). Avec la clé, il utilise `pro-api.coingecko.com`. La source est indiquée par le champ JSON `source` (`"pro"` ou `"public"`) et l'en-tête `x-data-source`.
 - Sans les variables Upstash, le cache est en mémoire par instance (niveau du jour figé à la première génération, marchés en cache 60 s) et la limite de débit est en mémoire. `GET /api/leaderboard` renvoie alors `{available:false}` et `POST /api/score` renvoie 503 `score_storage_unavailable`.

@@ -101,3 +101,20 @@ export function simulate(
     energyLeft: s.energy,
   }
 }
+
+/** Joue la stratégie jusqu'à `seconds` (ou la fin de partie) et renvoie l'état : sert aux images de la documentation. */
+export function playUntil(
+  level: LevelInput,
+  strat: Strategy,
+  seconds: number,
+  seed = 1,
+  cfg: GameConfig = GAME_CONFIG,
+): GameState {
+  let s = createGame(level, seed, cfg)
+  const maxTicks = seconds * cfg.tickRate
+  while (s.status === 'playing' && s.tick < maxTicks) {
+    if (strat !== 'none') s = decide(s, strat, cfg)
+    s = stepTicks(s, DECISION_TICKS, cfg).state
+  }
+  return s
+}

@@ -18,7 +18,9 @@
     "lint:check": "expo lint",
     "start": "expo start",
     "web": "expo start --web",
-    "test": "jest"
+    "test": "jest",
+    "render:docs": "jest -c scripts/render/jest.config.js",
+    "simulate": "npx tsx scripts/simulate.ts"
   },
   "dependencies": {
     "@expo/metro-runtime": "~58.0.15",
