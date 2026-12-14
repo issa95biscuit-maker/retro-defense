@@ -5,6 +5,7 @@ import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, View, type La
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { CoinGeckoAttribution } from '@/components/legal'
 import { NeonButton } from '@/components/neon-button'
+import { WaveBanner, type BannerData } from '@/components/wave-banner'
 import { fetchDailyLevel } from '@/src/api/proxy'
 import { getDailyLevel, setDailyLevel } from '@/src/api/session'
 import { applyCockpitResult, type CockpitResult } from '@/src/game/cockpit'
@@ -33,11 +34,21 @@ import {
   type TokenLabel,
 } from '@/src/game/view'
 import { CockpitOverlay } from '@/src/render/CockpitOverlay'
-import { clearFx, drawGame, spawnFx } from '@/src/render/drawGame'
+import { drawGame } from '@/src/render/drawGame'
+import {
+  registerKill,
+  registerPlaced,
+  registerVictory,
+  resetFx,
+  spawnParticles,
+  spawnPopup,
+  spawnRing,
+  triggerShake,
+} from '@/src/render/fx'
 import { haptic } from '@/src/render/haptics'
 import { cellAt, computeGridLayout, type GridLayout } from '@/src/render/layout'
 import { PictureCanvas, type PictureSink } from '@/src/render/PictureCanvas'
-import { colors, sizes } from '@/src/theme'
+import { colors, fonts, sizes, space } from '@/src/theme'
 
 const G = sizes.game
 const ROBOTS: RobotType[] = ['generator', 'laser', 'shield']
@@ -173,7 +184,9 @@ function GameView({ setup }: { setup: Setup }) {
   const [hud, setHud] = useState<Hud>(() => snapshot(initial, false))
   const [selected, setSelected] = useState<RobotType>('generator')
   const [toast, setToast] = useState<string | null>(setup.notice)
-  const [banner, setBanner] = useState<string | null>(null)
+  const [banner, setBanner] = useState<BannerData | null>(null)
+  const selectedRef = useRef<RobotType>('generator')
+  const bannerId = useRef(0)
   const [cockpitOpen, setCockpitOpen] = useState(false)
 
   const later = useCallback((fn: () => void, ms: number) => {
@@ -188,9 +201,10 @@ function GameView({ setup }: { setup: Setup }) {
     [later],
   )
   const showBanner = useCallback(
-    (t: string) => {
-      setBanner(t)
-      later(() => setBanner((cur) => (cur === t ? null : cur)), G.bannerMs)
+    (b: Omit<BannerData, 'id'>) => {
+      const id = ++bannerId.current
+      setBanner({ ...b, id })
+      later(() => setBanner((cur) => (cur && cur.id === id ? null : cur)), G.bannerMs)
     },
     [later],
   )
@@ -233,34 +247,51 @@ function GameView({ setup }: { setup: Setup }) {
         switch (e.type) {
           case 'placed':
             haptic.placed()
+            registerPlaced(now, e.col, e.lane, e.robot)
             break
           case 'recycled':
             haptic.placed()
             break
           case 'killed':
             haptic.killed()
-            spawnFx(e.x, e.lane, now, e.boss ? 'boss' : 'explosion', e.boss)
+            registerKill(now, e.x, e.lane, e.alien, e.boss)
+            if (e.boss) triggerShake(now, G.fx.shakeBossKill)
             break
           case 'robotDestroyed':
             haptic.robotDestroyed()
-            spawnFx(e.col + 0.5, e.lane, now, 'danger')
+            spawnRing(e.col + 0.5, e.lane + 0.5, now, 'danger')
+            spawnParticles(e.col + 0.5, e.lane + 0.5, G.fx.killParticles, 'danger', now)
+            spawnPopup(e.col + 0.5, e.lane + 0.3, 'PERDU', 'danger', now)
+            triggerShake(now, G.fx.shakeRobotLost)
             break
           case 'waveStart': {
             const l = labels.waves[e.wave - 1]
-            showBanner(`Vague ${e.wave}/${e.totalWaves}${l ? ' — ' + l.symbol + ' ' + l.pct : ''}`)
+            showBanner({
+              title: 'VAGUE ' + e.wave + '/' + e.totalWaves,
+              token: l ? l.symbol + ' ' + l.pct : undefined,
+              down: l?.down,
+            })
             break
           }
           case 'bossSpawned':
             haptic.boss()
-            showBanner(`RUG MOTHERSHIP${labels.boss ? ' — ' + labels.boss.symbol + ' ' + labels.boss.pct : ''}`)
+            triggerShake(now, G.fx.shakeBossSpawn)
+            showBanner({
+              title: 'RUG MOTHERSHIP',
+              token: labels.boss ? labels.boss.symbol + ' ' + labels.boss.pct : undefined,
+              down: labels.boss?.down,
+              boss: true,
+            })
             // Le Cockpit se lance automatiquement à l'arrivée du boss s'il n'a pas encore été utilisé.
             later(openCockpit, 900)
             break
           case 'victory':
             haptic.victory()
+            registerVictory(now, GAME_CONFIG.grid.cols, GAME_CONFIG.grid.lanes)
             break
           case 'defeat':
             haptic.defeat()
+            triggerShake(now, G.fx.shakeDefeat)
             break
         }
       }
@@ -280,7 +311,7 @@ function GameView({ setup }: { setup: Setup }) {
     let raf = 0
     let last = -1
     let key = ''
-    clearFx()
+    resetFx()
     const frame = () => {
       const now = performance.now()
       const dt = last < 0 ? 0 : Math.min(now - last, G.maxFrameMs)
@@ -299,7 +330,7 @@ function GameView({ setup }: { setup: Setup }) {
         if (l && l.cell > 0 && sk) {
           const cur = s
           sk(
-            createPicture((c) => drawGame(c, cur, l, now, { bossLabel: bossText }), {
+            createPicture((c) => drawGame(c, cur, l, now, { bossLabel: bossText, selected: selectedRef.current }), {
               width: l.width,
               height: l.height,
             }),
@@ -321,6 +352,10 @@ function GameView({ setup }: { setup: Setup }) {
       for (const id of t) clearTimeout(id)
     }
   }, [bossText])
+
+  useEffect(() => {
+    selectedRef.current = selected
+  }, [selected])
 
   // message de démarrage (données indisponibles / périmées) : masqué après quelques secondes
   useEffect(() => {
@@ -417,10 +452,10 @@ function GameView({ setup }: { setup: Setup }) {
     <SafeAreaView style={styles.screen} edges={['left', 'right', 'bottom', 'top']}>
       {/* barre du haut */}
       <View style={styles.topBar}>
-        <NeonButton small variant="ghost" title="✕" onPress={quit} />
+        <NeonButton small variant="ghost" title="✕" accessibilityLabel="Quitter la partie" onPress={quit} />
         <View style={styles.waveBox}>
           <Text style={styles.waveText} numberOfLines={1}>
-            {hud.wave === 0 ? `1re vague dans ${hud.nextWaveSec} s` : `Vague ${hud.wave}/${hud.totalWaves}`}
+            {hud.wave === 0 ? `1RE VAGUE DANS ${hud.nextWaveSec} S` : `VAGUE ${hud.wave}/${hud.totalWaves}`}
             {waveLabel ? (
               <Text
                 style={{ color: waveLabel.down ? colors.down : waveLabel.down === false ? colors.up : colors.textDim }}
@@ -442,16 +477,32 @@ function GameView({ setup }: { setup: Setup }) {
           variant="warn"
           title="COCKPIT"
           disabled={!hud.cockpitReady || cockpitOpen}
+          pulse={hud.cockpitReady && !cockpitOpen}
+          accessibilityLabel="Cockpit : mini-jeu de tir, disponible"
           onPress={openCockpit}
         />
-        <NeonButton small variant="ghost" title={hud.speed === 2 ? '×2' : '×1'} onPress={toggleSpeed} />
-        <NeonButton small variant="ghost" title={hud.paused ? '▶' : 'II'} onPress={togglePause} />
+        <NeonButton
+          small
+          variant="ghost"
+          title={hud.speed === 2 ? '×2' : '×1'}
+          accessibilityLabel={'Vitesse ' + (hud.speed === 2 ? 'double' : 'normale')}
+          onPress={toggleSpeed}
+        />
+        <NeonButton
+          small
+          variant="ghost"
+          title={hud.paused ? '▶' : 'II'}
+          accessibilityLabel={hud.paused ? 'Reprendre' : 'Pause'}
+          onPress={togglePause}
+        />
       </View>
 
       <View style={styles.body}>
         {/* palette */}
         <View style={styles.hud}>
-          <Text style={styles.energy}>⚡ {hud.energy}</Text>
+          <Text style={styles.energy} accessibilityLabel={'Énergie ' + hud.energy}>
+            ⚡ {hud.energy}
+          </Text>
           {ROBOTS.map((r) => {
             const cfg = GAME_CONFIG.robots[r]
             const cd = hud.cooldown[r]
@@ -462,11 +513,17 @@ function GameView({ setup }: { setup: Setup }) {
               <Pressable
                 key={r}
                 accessibilityRole="button"
-                accessibilityLabel={`${ROBOT_NAMES[r]}, coût ${cfg.cost}`}
-                onPress={() => setSelected(r)}
+                accessibilityLabel={`${ROBOT_NAMES[r]}, coût ${cfg.cost} énergie${poor ? ', énergie insuffisante' : ''}${cd > 0 ? ', recharge en cours' : ''}`}
+                accessibilityState={{ selected: sel }}
+                onPress={() => {
+                  haptic.tap()
+                  setSelected(r)
+                }}
                 style={[styles.item, { borderColor: sel ? colors.selected : ROBOT_COLOR[r] }, sel && styles.itemSel]}
               >
-                <Text style={[styles.itemName, { color: ROBOT_COLOR[r] }]}>{ROBOT_NAMES[r]}</Text>
+                <Text style={[styles.itemName, { color: ROBOT_COLOR[r] }]} numberOfLines={1}>
+                  {ROBOT_NAMES[r].toUpperCase()}
+                </Text>
                 <Text style={[styles.itemCost, poor && { color: colors.danger }]}>⚡ {cfg.cost}</Text>
                 {bonus ? (
                   <Text style={styles.itemBonus} numberOfLines={1}>
@@ -499,11 +556,7 @@ function GameView({ setup }: { setup: Setup }) {
           onLongPress={(e) => onLongPress(e.nativeEvent.locationX, e.nativeEvent.locationY)}
         >
           <PictureCanvas sinkRef={sink} style={StyleSheet.absoluteFill} />
-          {banner ? (
-            <View pointerEvents="none" style={styles.banner}>
-              <Text style={styles.bannerText}>{banner}</Text>
-            </View>
-          ) : null}
+          <WaveBanner banner={banner} />
           {toast ? (
             <View pointerEvents="none" style={styles.toast}>
               <Text style={styles.toastText}>{toast}</Text>
@@ -512,7 +565,7 @@ function GameView({ setup }: { setup: Setup }) {
           {hud.status !== 'playing' ? (
             <View pointerEvents="none" style={styles.overlay}>
               <Text style={[styles.bigText, { color: hud.status === 'victory' ? colors.accent : colors.danger }]}>
-                {hud.status === 'victory' ? 'VICTOIRE' : 'LES ALIENS ONT PERCÉ'}
+                {hud.status === 'victory' ? 'VICTOIRE !' : 'PERCÉ !'}
               </Text>
             </View>
           ) : null}
@@ -554,12 +607,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: sizes.gap,
     paddingHorizontal: sizes.pad,
+    backgroundColor: colors.panel,
+    borderBottomWidth: sizes.border,
+    borderBottomColor: colors.panelBorder,
   },
   waveBox: { flex: 1 },
-  waveText: { color: colors.text, fontSize: sizes.font.md, fontWeight: '700' },
+  waveText: { color: colors.text, fontFamily: fonts.pixel, fontSize: sizes.pixel.sm },
   body: { flex: 1, flexDirection: 'row' },
   hud: { width: G.hudWidth, paddingHorizontal: sizes.gap, gap: sizes.gap / 2 },
-  energy: { color: colors.generator, fontSize: sizes.font.lg, fontWeight: '800' },
+  energy: { color: colors.generator, fontFamily: fonts.pixel, fontSize: sizes.pixel.md, paddingVertical: space.xs },
   item: {
     height: G.paletteItemHeight,
     borderWidth: 1,
@@ -569,8 +625,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     overflow: 'hidden',
   },
-  itemSel: { borderWidth: 2 },
-  itemName: { fontSize: sizes.font.sm, fontWeight: '800' },
+  itemSel: { borderWidth: 2, backgroundColor: colors.selectedBg },
+  itemName: { fontFamily: fonts.pixel, fontSize: sizes.pixel.xs },
   itemCost: { color: colors.text, fontSize: sizes.font.xs },
   itemBonus: { color: colors.up, fontSize: sizes.font.xs },
   cooldown: {
@@ -582,20 +638,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  cooldownText: { color: colors.text, fontSize: sizes.font.sm, fontWeight: '700' },
+  cooldownText: { color: colors.text, fontFamily: fonts.pixel, fontSize: sizes.pixel.xs },
   hudFooter: { marginTop: 'auto', gap: sizes.gap / 2, paddingBottom: sizes.gap / 2 },
   canvasWrap: { flex: 1 },
-  banner: { position: 'absolute', top: sizes.gap, left: 0, right: 0, alignItems: 'center' },
-  bannerText: {
-    color: colors.warn,
-    fontSize: sizes.font.lg,
-    fontWeight: '900',
-    letterSpacing: 1,
-    backgroundColor: colors.overlay,
-    paddingHorizontal: sizes.pad,
-    paddingVertical: sizes.gap / 2,
-    borderRadius: sizes.radius,
-  },
   toast: { position: 'absolute', bottom: sizes.gap, left: 0, right: 0, alignItems: 'center' },
   toastText: {
     color: colors.text,
@@ -612,6 +657,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: sizes.pad,
   },
-  bigText: { color: colors.text, fontSize: sizes.font.xxl, fontWeight: '900', letterSpacing: 3 },
+  bigText: {
+    color: colors.text,
+    fontFamily: fonts.pixel,
+    fontSize: sizes.pixel.xl,
+    letterSpacing: 2,
+    textAlign: 'center',
+  },
   row: { flexDirection: 'row', gap: sizes.gap },
 })

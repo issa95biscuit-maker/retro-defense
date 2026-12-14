@@ -201,16 +201,33 @@ export function getShapes(): Shapes {
   return shapes
 }
 
-let font: SkFont | null | undefined
-/** Police système (null si indisponible : on n'affiche simplement pas le texte). */
+const fontCache = new Map<number, SkFont | null>()
+/** Police système en gras, une instance par taille (null si indisponible : on n'affiche pas le texte). */
 export function getFont(size: number): SkFont | null {
-  if (font !== undefined) return font
+  const key = Math.round(size * 2) / 2
+  const hit = fontCache.get(key)
+  if (hit !== undefined) return hit
+  let f: SkFont | null
   try {
-    font = matchFont({ fontFamily: 'sans-serif', fontSize: size, fontWeight: 'bold' })
+    f = matchFont({ fontFamily: 'sans-serif', fontSize: key, fontWeight: 'bold' })
   } catch {
-    font = null
+    f = null
   }
-  return font
+  fontCache.set(key, f)
+  return f
+}
+
+const widthCache = new Map<string, number>()
+/** Largeur d'un texte (mémorisée : les textes de jeu sont peu nombreux). */
+export function textWidth(font: SkFont, size: number, text: string): number {
+  const k = size + '|' + text
+  let w = widthCache.get(k)
+  if (w === undefined) {
+    w = font.measureText(text).width
+    if (widthCache.size > 400) widthCache.clear()
+    widthCache.set(k, w)
+  }
+  return w
 }
 
 /** Dessine une forme unitaire : remplissage translucide + contour néon. */
@@ -223,16 +240,35 @@ export function drawShape(
   color: ColorKey,
   strokePx: number,
   fillAlpha: number,
+  squashY = 1,
 ): void {
   const p = getPaints()
   canvas.save()
   canvas.translate(x, y)
-  canvas.scale(scale, scale)
+  canvas.scale(scale, scale * squashY)
   if (fillAlpha > 0) {
     canvas.drawPath(path, setPaint(p.fill, color, fillAlpha))
   }
   p.stroke.setStrokeWidth(strokePx / scale)
   canvas.drawPath(path, setPaint(p.stroke, color, 1))
+  canvas.restore()
+}
+
+/** Éclair blanc de dégâts : remplit la forme par-dessus (alpha 0..1). */
+export function flashShape(
+  canvas: import('@shopify/react-native-skia').SkCanvas,
+  path: SkPath,
+  x: number,
+  y: number,
+  scale: number,
+  alpha: number,
+  squashY = 1,
+): void {
+  const p = getPaints()
+  canvas.save()
+  canvas.translate(x, y)
+  canvas.scale(scale, scale * squashY)
+  canvas.drawPath(path, setPaint(p.fill, 'hitFlash', alpha))
   canvas.restore()
 }
 

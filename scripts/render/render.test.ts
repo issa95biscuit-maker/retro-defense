@@ -10,7 +10,8 @@ import { simulate, playUntil } from '../../src/game/simulate'
 import { crashCoins } from '../../src/game/sim-fixtures'
 import { levelLabels, ROBOT_NAMES, dateSeed } from '../../src/game/view'
 import { drawCockpit } from '../../src/render/drawCockpit'
-import { clearFx, drawGame, spawnFx } from '../../src/render/drawGame'
+import { drawGame } from '../../src/render/drawGame'
+import { registerKill, resetFx } from '../../src/render/fx'
 import { computeGridLayout } from '../../src/render/layout'
 import { colors, sizes } from '../../src/theme'
 import { initSkia, Skia, PaintStyle, matchFont } from './skia-shim'
@@ -106,8 +107,8 @@ function gameFrame(name: string, daily: DailyLevel, strat: 'good' | 'basic', sec
   c.save()
   c.translate(G.hudWidth, G.topBarHeight)
   const layout = computeGridLayout(aw, ah, GAME_CONFIG.grid.cols, GAME_CONFIG.grid.lanes, G.spawnMarginCells)
-  clearFx()
-  for (const a of s.aliens.slice(0, 2)) spawnFx(a.x + 0.4, a.lane, 1000, 'explosion', false)
+  resetFx()
+  for (const a of s.aliens.slice(0, 2)) registerKill(1000, a.x + 0.4, a.lane, a.type, false)
   const bossSym = labels.boss ? 'RUG ' + labels.boss.symbol : null
   drawGame(c, s, layout, 1150, { bossLabel: bossSym })
   c.restore()

@@ -1,0 +1,116 @@
+import { beforeEach, describe, expect, it } from '@jest/globals'
+import { sizes } from '@/src/theme'
+import {
+  currentStreak,
+  flashAlpha,
+  particleAt,
+  particles,
+  popScale,
+  popupProgress,
+  popups,
+  registerKill,
+  resetFx,
+  rings,
+  shakeOffset,
+  spawnParticles,
+  spawnPopup,
+  streak,
+  sweepTracked,
+  track,
+  trackedCount,
+  triggerShake,
+} from './fx'
+
+const F = sizes.game.fx
+
+beforeEach(() => resetFx())
+
+describe('particules', () => {
+  it('vivent puis s’éteignent, pool fixe', () => {
+    const n = particles.length
+    spawnParticles(3, 2, 10, 'explosion', 1000)
+    expect(particles.filter((p) => p.active)).toHaveLength(10)
+    const out = { x: 0, y: 0, alpha: 0 }
+    expect(particleAt(particles[0], 1100, out)).toBe(true)
+    expect(out.alpha).toBeGreaterThan(0)
+    expect(out.alpha).toBeLessThanOrEqual(1)
+    expect(particleAt(particles[0], 1000 + F.particleLifeMs * 2, out)).toBe(false)
+    expect(particles[0].active).toBe(false)
+    spawnParticles(0, 0, n * 3, 'accent', 5000) // dépasse le pool : recyclage
+    expect(particles).toHaveLength(n)
+    expect(particles.every((p) => p.active)).toBe(true)
+  })
+})
+
+describe('combo et éliminations', () => {
+  it('série continue dans la fenêtre, remise à 1 après le délai', () => {
+    registerKill(0, 5, 1, 'fast', false)
+    registerKill(1000, 5, 1, 'fast', false)
+    registerKill(2000, 5, 1, 'fast', false)
+    expect(streak.count).toBe(3)
+    expect(currentStreak(2500)).toBe(3)
+    expect(currentStreak(2000 + F.comboWindowMs + 1)).toBe(0)
+    registerKill(2000 + F.comboWindowMs + 10, 5, 1, 'fast', false)
+    expect(streak.count).toBe(1)
+    expect(streak.best).toBe(3)
+  })
+  it('un kill crée popup + anneau + particules ; le boss en crée davantage', () => {
+    registerKill(0, 4, 2, 'tank', false)
+    const normal = particles.filter((p) => p.active).length
+    expect(popups.some((p) => p.active && p.text === '+10')).toBe(true)
+    expect(rings.some((r) => r.active)).toBe(true)
+    resetFx()
+    registerKill(0, 4, 2, 'tank', true)
+    expect(particles.filter((p) => p.active).length).toBeGreaterThan(normal)
+    expect(popups.some((p) => p.active && p.text === '+100')).toBe(true)
+  })
+  it('popups : progression 0..1 puis terminé', () => {
+    spawnPopup(1, 1, '+10', 'popupText', 100)
+    expect(popupProgress(popups[0], 100 + F.popupMs / 2)).toBeCloseTo(0.5, 5)
+    expect(popupProgress(popups[0], 100 + F.popupMs + 1)).toBe(-1)
+    expect(popups[0].active).toBe(false)
+  })
+})
+
+describe('secousse d’écran', () => {
+  it('décroît puis s’arrête ; garde la plus forte', () => {
+    const o = { x: 0, y: 0 }
+    expect(shakeOffset(0, o)).toBe(false)
+    triggerShake(1000, { amp: 10, ms: 500 })
+    expect(shakeOffset(1100, o)).toBe(true)
+    expect(Math.abs(o.x)).toBeLessThanOrEqual(10)
+    expect(shakeOffset(1600, o)).toBe(false)
+    expect(o).toEqual({ x: 0, y: 0 })
+    triggerShake(2000, { amp: 10, ms: 500 })
+    triggerShake(2050, { amp: 2, ms: 100 }) // plus faible : ignorée
+    expect(shakeOffset(2300, o)).toBe(true)
+  })
+})
+
+describe('suivi des cibles', () => {
+  it('éclair à la perte de PV, limité dans le temps', () => {
+    const t = track(1, 100, 0, 1)
+    expect(flashAlpha(t, 0)).toBe(0)
+    track(1, 90, 100, 2)
+    expect(flashAlpha(t, 110)).toBeGreaterThan(0)
+    expect(flashAlpha(t, 100 + F.flashMs + 1)).toBe(0)
+    track(1, 80, 150, 3) // trop tôt : pas de nouvel éclair
+    expect(t.flashUntil).toBeLessThanOrEqual(100 + F.flashMs)
+    track(1, 70, 100 + F.flashRetriggerMs + 1, 4)
+    expect(flashAlpha(t, 100 + F.flashRetriggerMs + 5)).toBeGreaterThan(0)
+  })
+  it('apparition avec rebond puis échelle 1', () => {
+    const t = track(2, 50, 1000, 1)
+    expect(popScale(t, 1000)).toBeLessThan(0.1)
+    const mid = popScale(t, 1000 + F.popInMs * 0.7)
+    expect(mid).toBeGreaterThan(0.9)
+    expect(popScale(t, 1000 + F.popInMs + 1)).toBe(1)
+  })
+  it('balayage des entités disparues', () => {
+    track(1, 10, 0, 5)
+    track(2, 10, 0, 5)
+    track(1, 10, 16, 6)
+    sweepTracked(6)
+    expect(trackedCount()).toBe(1)
+  })
+})

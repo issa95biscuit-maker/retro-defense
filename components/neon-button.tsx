@@ -1,6 +1,11 @@
-import { Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native'
-import { colors, sizes } from '@/src/theme'
+import { useEffect, useState } from 'react'
+import { Animated, Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native'
+import { haptic } from '@/src/render/haptics'
+import { colors, fonts, sizes } from '@/src/theme'
 
+type Variant = 'primary' | 'ghost' | 'warn'
+
+/** Bouton arcade : police pixel, « tranche » 3D qui s'enfonce à l'appui, retour haptique, pulsation optionnelle. */
 export function NeonButton({
   title,
   onPress,
@@ -8,14 +13,35 @@ export function NeonButton({
   small,
   variant = 'primary',
   style,
+  pulse,
+  accessibilityLabel,
 }: {
   title: string
   onPress?: () => void
   disabled?: boolean
   small?: boolean
-  variant?: 'primary' | 'ghost' | 'warn'
+  variant?: Variant
   style?: StyleProp<ViewStyle>
+  /** Attire l'œil (ex. Cockpit prêt) : léger battement de l'échelle. */
+  pulse?: boolean
+  accessibilityLabel?: string
 }) {
+  const [scale] = useState(() => new Animated.Value(1))
+  useEffect(() => {
+    if (!pulse || disabled) {
+      scale.setValue(1)
+      return
+    }
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(scale, { toValue: 1.08, duration: 420, useNativeDriver: true }),
+        Animated.timing(scale, { toValue: 1, duration: 420, useNativeDriver: true }),
+      ]),
+    )
+    loop.start()
+    return () => loop.stop()
+  }, [pulse, disabled, scale])
+
   const bg = disabled
     ? colors.buttonDisabled
     : variant === 'ghost'
@@ -23,23 +49,44 @@ export function NeonButton({
       : variant === 'warn'
         ? colors.warn
         : colors.button
+  const edge = disabled
+    ? colors.panel
+    : variant === 'ghost'
+      ? colors.ghostEdge
+      : variant === 'warn'
+        ? colors.warnEdge
+        : colors.buttonEdge
   const fg = disabled ? colors.textDim : variant === 'ghost' ? colors.text : colors.buttonText
   return (
-    <Pressable
-      accessibilityRole="button"
-      disabled={disabled}
-      onPress={onPress}
-      hitSlop={4}
-      style={({ pressed }) => [
-        styles.btn,
-        small && styles.small,
-        { backgroundColor: bg, opacity: pressed ? 0.75 : 1 },
-        variant === 'ghost' && styles.ghost,
-        style,
-      ]}
-    >
-      <Text style={[styles.text, small && styles.smallText, { color: fg }]}>{title}</Text>
-    </Pressable>
+    <Animated.View style={{ transform: [{ scale }] }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel ?? title}
+        accessibilityState={{ disabled: !!disabled }}
+        disabled={disabled}
+        onPress={() => {
+          haptic.tap()
+          onPress?.()
+        }}
+        hitSlop={4}
+        style={({ pressed }) => [
+          styles.btn,
+          small && styles.small,
+          {
+            backgroundColor: bg,
+            borderBottomColor: edge,
+            borderBottomWidth: pressed ? 1 : sizes.edge,
+            marginTop: pressed ? sizes.edge - 1 : 0,
+          },
+          variant === 'ghost' && styles.ghost,
+          style,
+        ]}
+      >
+        <Text style={[styles.text, small && styles.smallText, { color: fg }]} numberOfLines={1}>
+          {title}
+        </Text>
+      </Pressable>
+    </Animated.View>
   )
 }
 
@@ -57,6 +104,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: sizes.gap,
   },
   ghost: { borderWidth: 1, borderColor: colors.panelBorder },
-  text: { fontSize: sizes.font.md, fontWeight: '700' },
-  smallText: { fontSize: sizes.font.sm },
+  text: { fontFamily: fonts.pixel, fontSize: sizes.pixel.sm, letterSpacing: 0.5 },
+  smallText: { fontSize: sizes.pixel.xs },
 })

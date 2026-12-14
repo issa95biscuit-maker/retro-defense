@@ -12,6 +12,7 @@ const safe = (fn: () => Promise<void>) => {
 }
 
 export const haptic = {
+  tap: () => safe(() => Haptics.selectionAsync()),
   placed: () => safe(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)),
   killed: () => safe(() => Haptics.selectionAsync()),
   robotDestroyed: () => safe(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy)),
