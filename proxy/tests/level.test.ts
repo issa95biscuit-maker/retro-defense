@@ -1,4 +1,5 @@
 import { generateLevel, hpFor, countFor, alienTypeFor } from '../lib/level';
+import * as B from '../lib/balance';
 import { fixtureCoins } from './fixture';
 
 const NOW = new Date('2026-12-11T09:30:00Z');
@@ -18,9 +19,9 @@ describe('generateLevel', () => {
     const by = Object.fromEntries(lvl.waves.map((w) => [w.token.id, w]));
     expect(by.bigdrop.alienType).toBe('tank'); // top 30
     expect(by.bigdrop.hp).toBe(Math.round(300 * 1.4));
-    expect(by.bigdrop.count).toBe(12); // plafond
+    expect(by.bigdrop.count).toBe(B.MAX_COUNT); // plafond
     expect(by.rugged.alienType).toBe('volant'); // -32 % hors top 30
-    expect(by.rugged.hp).toBe(Math.round(120 * 2.6));
+    expect(by.rugged.hp).toBe(Math.round(120 * Math.min(2.6, B.HP_MULT_CAP)));
     expect(by.slide.alienType).toBe('rapide');
     expect(by.slide.count).toBe(6); // 4 + round(10M/5M)
   });
@@ -71,8 +72,8 @@ describe('generateLevel', () => {
 });
 
 describe('formules', () => {
-  test('PV plafonnés à ×3', () => expect(hpFor('rapide', -90)).toBe(300));
-  test('nombre plafonné à 12', () => expect(countFor(1e9)).toBe(12));
+  test('PV plafonnés à ×HP_MULT_CAP', () => expect(hpFor('rapide', -90)).toBe(100 * B.HP_MULT_CAP));
+  test('nombre plafonné à MAX_COUNT', () => expect(countFor(1e9)).toBe(B.MAX_COUNT));
   test('Tank prioritaire sur Volant', () =>
     expect(
       alienTypeFor({ id: 'x', symbol: 'X', name: 'X', image: null, change24h: -40, volume24h: 1, marketCap: 1, categoryRank: 5 }),

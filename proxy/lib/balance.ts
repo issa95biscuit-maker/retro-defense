@@ -26,12 +26,12 @@ export const BASE_HP = { rapide: 100, tank: 300, volant: 120 } as const;
 
 /** PV = base × (1 + |variation| / HP_CHANGE_DIVISOR), plafonné à HP_MULT_CAP. */
 export const HP_CHANGE_DIVISOR = 20;
-export const HP_MULT_CAP = 3;
+export const HP_MULT_CAP = 2;
 
 /** Nombre d'aliens par vague = BASE_COUNT + arrondi(volume / VOLUME_PER_ALIEN), plafonné à MAX_COUNT. */
 export const BASE_COUNT = 4;
 export const VOLUME_PER_ALIEN = 5_000_000;
-export const MAX_COUNT = 12;
+export const MAX_COUNT = 10;
 
 /** Les 3 plus fortes hausses renforcent ces robots, dans cet ordre. */
 export const BUFFED_ROBOTS = ['generateur', 'laser', 'bouclier'] as const;

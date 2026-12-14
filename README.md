@@ -49,8 +49,8 @@ et `/simple/price?ids=solana&vs_currencies=usd&include_24hr_change=true`. Tous l
 | Tokens retenus      | variation 24 h connue et volume 24 h ≥ 500 000 $ (`MIN_VOLUME`)                                                                                            |
 | Vagues d'aliens     | les **6** plus fortes baisses (`ALIEN_WAVES`), la pire en premier                                                                                          |
 | Type d'alien        | **Tank** si le token est dans le top 30 de la catégorie (`TANK_TOP_RANK`), sinon **Volant** si la baisse dépasse 15 % (`FLYER_DROP_PCT`), sinon **Rapide** |
-| PV d'un alien       | PV de base × min(1 + \|variation\| / 20, 3) (`HP_CHANGE_DIVISOR`, `HP_MULT_CAP`)                                                                           |
-| Aliens par vague    | min(4 + arrondi(volume / 5 M$), 12) (`BASE_COUNT`, `VOLUME_PER_ALIEN`, `MAX_COUNT`)                                                                        |
+| PV d'un alien       | PV de base × min(1 + \|variation\| / 20, 2) (`HP_CHANGE_DIVISOR`, `HP_MULT_CAP`)                                                                           |
+| Aliens par vague    | min(4 + arrondi(volume / 5 M$), 10) (`BASE_COUNT`, `VOLUME_PER_ALIEN`, `MAX_COUNT`)                                                                        |
 | Bonus robots        | les 3 plus fortes hausses (hors aliens) → Générateur, Laser, Bouclier ; bonus = min(variation, 50) %                                                       |
 | Marché baissier     | si le SOL baisse sur 24 h : +1 vague, intervalle 25 s × 0,9                                                                                                |
 | Boss Rug Mothership | si la pire baisse est ≤ -20 % (`BOSS_DROP_PCT`), PV = 40 × 100                                                                                             |
