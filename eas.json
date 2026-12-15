@@ -27,6 +27,9 @@
       "android": {
         "buildType": "apk",
         "gradleCommand": ":app:assembleRelease"
+      },
+      "env": {
+        "EXPO_PUBLIC_PROXY_URL": "https://retro-defense-proxy.vercel.app"
       }
     }
   }
