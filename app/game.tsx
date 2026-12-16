@@ -31,6 +31,7 @@ import {
   dateSeed,
   levelLabels,
   needsPlacementHint,
+  newLaserLocks,
   placementHint,
   ROBOT_NAMES,
   type LevelLabels,
@@ -354,6 +355,7 @@ function GameView({ setup }: { setup: Setup }) {
     resetCamera()
     let quality = getSettings().quality
     setFxQuality(quality)
+    const laserLocks = new Map<number, number>()
     const frame = () => {
       const now = performance.now()
       const dt = last < 0 ? 0 : Math.min(now - last, G.maxFrameMs)
@@ -365,6 +367,7 @@ function GameView({ setup }: { setup: Setup }) {
           s = r.state
           stateRef.current = s
           if (r.events.length) handleEventsRef.current(r.events, now)
+          if (newLaserLocks(s, laserLocks) > 0) playSfx('shoot')
           if (s.status !== 'playing') finishRef.current(s)
         }
         const l = layoutRef.current

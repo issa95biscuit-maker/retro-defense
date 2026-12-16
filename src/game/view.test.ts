@@ -12,6 +12,7 @@ import {
   laserTarget,
   levelLabels,
   needsPlacementHint,
+  newLaserLocks,
   placementHint,
   scoreBreakdown,
   tokenLabel,
@@ -192,5 +193,23 @@ describe('aide de placement (premier lancement)', () => {
   })
   it('donne une phrase par robot', () => {
     for (const r of ['generator', 'laser', 'shield'] as const) expect(placementHint(r).length).toBeGreaterThan(10)
+  })
+})
+
+describe('newLaserLocks', () => {
+  it('counts a lock once per new target, and again when the target changes', () => {
+    let s = createGame(EMPTY_LEVEL, 1, QUIET)
+    s = { ...s, energy: 1000 }
+    s = placeRobot(s, 'laser', 2, 1, QUIET).state
+    const prev = new Map<number, number>()
+    expect(newLaserLocks(s, prev, QUIET)).toBe(0)
+    s = addAlien(s, { type: 'fast', lane: 2, x: 5 }, QUIET)
+    expect(newLaserLocks(s, prev, QUIET)).toBe(1)
+    expect(newLaserLocks(s, prev, QUIET)).toBe(0)
+    s = addAlien(s, { type: 'fast', lane: 2, x: 3 }, QUIET)
+    expect(newLaserLocks(s, prev, QUIET)).toBe(1)
+    s = { ...s, aliens: [] }
+    expect(newLaserLocks(s, prev, QUIET)).toBe(0)
+    expect(prev.size).toBe(0)
   })
 })

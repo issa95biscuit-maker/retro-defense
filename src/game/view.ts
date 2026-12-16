@@ -112,6 +112,27 @@ export function laserTarget(state: GameState, robot: Robot, cfg: GameConfig = GA
   return target
 }
 
+/**
+ * Lasers qui viennent de verrouiller une nouvelle cible depuis l'appel précédent (son de tir, visuel seulement).
+ * prev : id du laser -> id de l'alien visé, mis à jour sur place (lasers retirés ou sans cible effacés).
+ */
+export function newLaserLocks(state: GameState, prev: Map<number, number>, cfg: GameConfig = GAME_CONFIG): number {
+  let locks = 0
+  const seen = new Set<number>()
+  for (const r of state.robots) {
+    if (r.type !== 'laser') continue
+    const t = laserTarget(state, r, cfg)
+    if (!t) continue
+    seen.add(r.id)
+    if (prev.get(r.id) !== t.id) {
+      prev.set(r.id, t.id)
+      locks += 1
+    }
+  }
+  for (const id of prev.keys()) if (!seen.has(id)) prev.delete(id)
+  return locks
+}
+
 /** Le Cockpit est-il disponible ? (une seule fois par partie) */
 export function cockpitAvailable(state: GameState, used: boolean): boolean {
   if (used || state.status !== 'playing') return false

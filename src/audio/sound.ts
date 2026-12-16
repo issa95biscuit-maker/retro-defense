@@ -22,7 +22,7 @@ const SOURCES: Record<Sfx, number> = {
 }
 /** Volume relatif (0..1) et taille du pool (sons fréquents = plusieurs lecteurs). */
 const MIX: Record<Sfx, { vol: number; pool: number; minGapMs: number }> = {
-  shoot: { vol: 0.45, pool: 3, minGapMs: 60 },
+  shoot: { vol: 0.3, pool: 2, minGapMs: 150 }, // tir laser : discret, 1 max / 150 ms
   hit: { vol: 0.55, pool: 3, minGapMs: 50 },
   kill: { vol: 0.6, pool: 3, minGapMs: 45 },
   combo: { vol: 0.6, pool: 1, minGapMs: 120 },
