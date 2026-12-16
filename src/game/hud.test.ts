@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@jest/globals'
 import { addAlien, createGame, placeRobot, setPaused, setSpeed, stepTicks } from './engine'
 import { TRAINING_LEVEL } from './levels'
-import { aliensLeft, hudKey, hudKeyFor, snapshot } from './hud'
+import { aliensLeft, hudKey, hudKeyFor, snapshot, waveCleared, waveTitle, type Hud } from './hud'
 import type { GameState } from './types'
 
 const same = (s: GameState) => {
@@ -42,5 +42,43 @@ describe('hudKeyFor', () => {
     s = addAlien(s, { type: 'fast', lane: 0 })
     expect(snapshot(s, false, false).aliensLeft).toBe(s.aliens.length + s.pending.length)
     same(s)
+  })
+})
+
+describe('waveCleared / waveTitle', () => {
+  const h = (p: Partial<Hud>) => ({
+    wave: 1,
+    totalWaves: 4,
+    aliensLeft: 0,
+    status: 'playing' as const,
+    nextWaveSec: 12,
+    ...p,
+  })
+  it('counts down to the next wave once the current one is cleared', () => {
+    expect(waveCleared(h({}))).toBe(true)
+    expect(waveTitle(h({}))).toBe('VAGUE 2/4 DANS 12 S')
+  })
+  it('keeps the usual titles otherwise', () => {
+    expect(waveTitle(h({ wave: 0, nextWaveSec: 20 }))).toBe('1RE VAGUE DANS 20 S')
+    expect(waveCleared(h({ aliensLeft: 3 }))).toBe(false)
+    expect(waveTitle(h({ aliensLeft: 3 }))).toBe('VAGUE 1/4')
+    expect(waveCleared(h({ wave: 4 }))).toBe(false) // dernière vague : la victoire suit
+    expect(waveTitle(h({ wave: 4 }))).toBe('VAGUE 4/4')
+    expect(waveCleared(h({ status: 'defeat' }))).toBe(false)
+    expect(waveCleared(h({ wave: 0 }))).toBe(false)
+  })
+  it('is seen in a real game between two waves, and the HUD key ticks with the countdown', () => {
+    let s = createGame(TRAINING_LEVEL, 5)
+    while (s.wavesStarted === 0) s = stepTicks(s, 15).state
+    s = { ...s, aliens: [], pending: [] } // vague vaincue
+    const a = snapshot(s, false, false)
+    expect(waveCleared(a)).toBe(true)
+    expect(waveTitle(a)).toBe(`VAGUE 2/${TRAINING_LEVEL.waves.length} DANS ${a.nextWaveSec} S`)
+    same(s)
+    const later = stepTicks(s, 60).state
+    expect(later.wavesStarted).toBe(1) // intervalle de 25 s : la vague 2 n'est pas encore là
+    expect(snapshot(later, false, false).nextWaveSec).toBe(a.nextWaveSec - 1)
+    expect(hudKeyFor(later, false, false)).not.toBe(hudKeyFor(s, false, false))
+    same(later)
   })
 })

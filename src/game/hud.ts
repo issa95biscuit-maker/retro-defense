@@ -35,6 +35,22 @@ const hasBoss = (s: GameState) => {
 /** Aliens restants des vagues déjà lancées (sur le terrain + en attente d'apparition). Lecture seule. */
 export const aliensLeft = (s: GameState): number => s.aliens.length + s.pending.length
 
+type WaveInfo = Pick<Hud, 'wave' | 'totalWaves' | 'aliensLeft' | 'status' | 'nextWaveSec'>
+
+/**
+ * Vague repoussée : tous ses aliens sont vaincus et il reste au moins une vague à venir.
+ * Moment calme où le joueur peut renforcer sa défense (affichage seulement, le moteur n'en sait rien).
+ */
+export const waveCleared = (h: WaveInfo): boolean =>
+  h.status === 'playing' && h.wave > 0 && h.wave < h.totalWaves && h.aliensLeft === 0
+
+/** Titre de la barre du haut : compte à rebours avant la 1re vague, puis avant chaque vague suivante une fois la précédente repoussée. */
+export function waveTitle(h: WaveInfo): string {
+  if (h.wave === 0) return `1RE VAGUE DANS ${h.nextWaveSec} S`
+  if (waveCleared(h)) return `VAGUE ${h.wave + 1}/${h.totalWaves} DANS ${h.nextWaveSec} S`
+  return `VAGUE ${h.wave}/${h.totalWaves}`
+}
+
 export function snapshot(s: GameState, cockpitUsed: boolean, speedUsed: boolean): Hud {
   return {
     energy: s.energy,
@@ -61,7 +77,7 @@ export function hudKey(h: Hud): string {
     h.energy,
     h.score,
     h.wave,
-    h.wave === 0 || h.wave >= h.totalWaves ? h.nextWaveSec : 0,
+    h.wave === 0 || h.wave >= h.totalWaves || h.aliensLeft === 0 ? h.nextWaveSec : 0,
     h.paused,
     h.speed,
     h.status,
@@ -82,7 +98,8 @@ export function hudKey(h: Hud): string {
  */
 export function hudKeyFor(s: GameState, cockpitUsed: boolean, speedUsed: boolean): string {
   const w = s.wavesStarted
-  const n = w === 0 || w >= s.level.waves.length ? nextWave(s) : 0
+  const left = aliensLeft(s)
+  const n = w === 0 || w >= s.level.waves.length || left === 0 ? nextWave(s) : 0
   return (
     s.energy +
     '|' +
@@ -112,6 +129,6 @@ export function hudKeyFor(s: GameState, cockpitUsed: boolean, speedUsed: boolean
     '|' +
     speedButtonPulse(s, speedUsed) +
     '|' +
-    aliensLeft(s)
+    left
   )
 }

@@ -13,7 +13,7 @@ import { applyCockpitResult, type CockpitResult } from '@/src/game/cockpit'
 import { GAME_CONFIG } from '@/src/game/config'
 import { createGame, placeRobot, recycleRobot, robotAt, setPaused, setSpeed, step } from '@/src/game/engine'
 import { fromDailyLevel } from '@/src/game/fromDailyLevel'
-import { hudKeyFor, snapshot, type Hud } from '@/src/game/hud'
+import { hudKeyFor, snapshot, waveCleared, waveTitle, type Hud } from '@/src/game/hud'
 import type { DailyLevel } from '@/src/game/level-types'
 import { TRAINING_LEVEL } from '@/src/game/levels'
 import type { GameEvent, GameState, RobotType } from '@/src/game/types'
@@ -307,10 +307,12 @@ function GameView({ setup }: { setup: Setup }) {
   // boucle de jeu : pas fixe dans le moteur, dt bridé à 250 ms
   const handleEventsRef = useRef(handleEvents)
   const finishRef = useRef(finish)
+  const showToastRef = useRef(showToast)
   useEffect(() => {
     handleEventsRef.current = handleEvents
     finishRef.current = finish
-  }, [handleEvents, finish])
+    showToastRef.current = showToast
+  }, [handleEvents, finish, showToast])
 
   useEffect(() => {
     let raf = 0
@@ -322,6 +324,7 @@ function GameView({ setup }: { setup: Setup }) {
     setFxQuality(quality)
     const laserLocks = new Map<number, number>()
     const damageSteps = new Map<number, number>()
+    let clearedToasted = 0
     const frame = () => {
       const now = performance.now()
       const dt = last < 0 ? 0 : Math.min(now - last, G.maxFrameMs)
@@ -360,7 +363,13 @@ function GameView({ setup }: { setup: Setup }) {
       const k = hudKeyFor(s, cockpitUsedRef.current, speedUsedRef.current)
       if (k !== key) {
         key = k
-        setHud(snapshot(s, cockpitUsedRef.current, speedUsedRef.current))
+        const h = snapshot(s, cockpitUsedRef.current, speedUsedRef.current)
+        setHud(h)
+        // vague repoussée : petit message une seule fois, pendant le calme avant la suivante (affichage seulement)
+        if (waveCleared(h) && h.wave !== clearedToasted) {
+          clearedToasted = h.wave
+          showToastRef.current(`Vague ${h.wave} repoussée ! Renforce ta défense.`)
+        }
       }
       raf = requestAnimationFrame(frame)
     }
@@ -495,7 +504,8 @@ function GameView({ setup }: { setup: Setup }) {
     [showToast],
   )
 
-  const waveIdx = hud.wave - 1
+  const cleared = waveCleared(hud)
+  const waveIdx = cleared ? -1 : hud.wave - 1
   const waveLabel: TokenLabel | null = waveIdx >= 0 ? (labels.waves[waveIdx] ?? null) : null
   const waveAlien = waveIdx >= 0 ? setup.daily?.waves?.[waveIdx]?.alienType : undefined
 
@@ -512,7 +522,7 @@ function GameView({ setup }: { setup: Setup }) {
         />
         <View style={styles.waveBox}>
           <Text style={styles.waveText} numberOfLines={1}>
-            {hud.wave === 0 ? `1RE VAGUE DANS ${hud.nextWaveSec} S` : `VAGUE ${hud.wave}/${hud.totalWaves}`}
+            <Text style={cleared ? { color: colors.up } : null}>{waveTitle(hud)}</Text>
             {waveLabel ? (
               <Text
                 style={{ color: waveLabel.down ? colors.down : waveLabel.down === false ? colors.up : colors.textDim }}
