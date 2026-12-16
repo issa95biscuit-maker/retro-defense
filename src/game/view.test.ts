@@ -15,6 +15,8 @@ import {
   newLaserLocks,
   placementHint,
   scoreBreakdown,
+  speedButtonLabel,
+  speedButtonPulse,
   tokenLabel,
 } from './view'
 import { QUIET, EMPTY_LEVEL } from './test-helpers'
@@ -211,5 +213,25 @@ describe('newLaserLocks', () => {
     s = { ...s, aliens: [] }
     expect(newLaserLocks(s, prev, QUIET)).toBe(0)
     expect(prev.size).toBe(0)
+  })
+})
+
+describe('speedButtonPulse / speedButtonLabel', () => {
+  it('pulse seulement pendant l attente de la 1re vague, après un robot posé, tant que la vitesse n a pas été touchée', () => {
+    const g = createGame(TRAINING_LEVEL)
+    expect(speedButtonPulse(g, false)).toBe(false) // aucun robot : l'aide de pose passe d'abord
+    const r = placeRobot(g, 'generator', 0, 0)
+    expect(r.ok).toBe(true)
+    const s = r.state
+    expect(speedButtonPulse(s, false)).toBe(true)
+    expect(speedButtonPulse(s, true)).toBe(false)
+    expect(speedButtonPulse({ ...s, speed: 2 }, false)).toBe(false)
+    expect(speedButtonPulse({ ...s, paused: true }, false)).toBe(false)
+    expect(speedButtonPulse({ ...s, wavesStarted: 1 }, false)).toBe(false)
+    expect(speedButtonPulse({ ...s, status: 'defeat' }, false)).toBe(false)
+  })
+  it('libellé avec la vitesse actuelle', () => {
+    expect(speedButtonLabel(1)).toBe('▶ ×1')
+    expect(speedButtonLabel(2)).toBe('▶▶ ×2')
   })
 })

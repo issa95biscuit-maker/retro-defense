@@ -165,6 +165,26 @@ export function needsPlacementHint(state: GameState): boolean {
   return state.status === 'playing' && !state.paused && state.robots.length === 0
 }
 
+/**
+ * Le bouton de vitesse attire l'œil (pulsation) pendant l'attente de la 1re vague, une fois un robot posé :
+ * c'est le moment où il n'y a rien à faire. S'arrête dès que le joueur l'a touché une fois. Purement visuel.
+ */
+export function speedButtonPulse(state: GameState, speedUsed: boolean): boolean {
+  return (
+    !speedUsed &&
+    state.status === 'playing' &&
+    !state.paused &&
+    state.speed === 1 &&
+    state.wavesStarted === 0 &&
+    state.robots.length > 0
+  )
+}
+
+/** Libellé du bouton de vitesse : pictogramme « avance rapide » + vitesse actuelle. */
+export function speedButtonLabel(speed: number): string {
+  return speed === 2 ? '▶▶ ×2' : '▶ ×1'
+}
+
 /** Phrase courte qui explique le robot sélectionné dans la palette. */
 export function placementHint(robot: RobotType): string {
   switch (robot) {

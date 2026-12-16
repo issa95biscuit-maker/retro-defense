@@ -33,6 +33,8 @@ import {
   needsPlacementHint,
   newLaserLocks,
   placementHint,
+  speedButtonLabel,
+  speedButtonPulse,
   ROBOT_NAMES,
   type LevelLabels,
   type TokenLabel,
@@ -135,9 +137,11 @@ interface Hud {
   bossOnField: boolean
   /** Aucun robot posé : on affiche l'aide du premier placement. */
   hint: boolean
+  /** Le bouton de vitesse pulse pour se faire remarquer (attente de la 1re vague). */
+  speedPulse: boolean
 }
 
-function snapshot(s: GameState, cockpitUsed: boolean): Hud {
+function snapshot(s: GameState, cockpitUsed: boolean, speedUsed: boolean): Hud {
   return {
     energy: s.energy,
     score: s.score,
@@ -156,6 +160,7 @@ function snapshot(s: GameState, cockpitUsed: boolean): Hud {
     cockpitReady: cockpitAvailable(s, cockpitUsed),
     bossOnField: s.aliens.some((a) => a.type === 'boss'),
     hint: needsPlacementHint(s),
+    speedPulse: speedButtonPulse(s, speedUsed),
   }
 }
 
@@ -174,6 +179,7 @@ function hudKey(h: Hud): string {
     h.cockpitReady,
     h.bossOnField,
     h.hint,
+    h.speedPulse,
   ].join('|')
 }
 
@@ -192,10 +198,11 @@ function GameView({ setup }: { setup: Setup }) {
   const sink = useRef<PictureSink | null>(null)
   const cockpitOpenRef = useRef(false)
   const cockpitUsedRef = useRef(false)
+  const speedUsedRef = useRef(false)
   const endedRef = useRef(false)
   const timers = useRef<ReturnType<typeof setTimeout>[]>([])
 
-  const [hud, setHud] = useState<Hud>(() => snapshot(initial, false))
+  const [hud, setHud] = useState<Hud>(() => snapshot(initial, false, false))
   const [selected, setSelected] = useState<RobotType>('generator')
   const [toast, setToast] = useState<string | null>(setup.notice)
   const [banner, setBanner] = useState<BannerData | null>(null)
@@ -390,7 +397,7 @@ function GameView({ setup }: { setup: Setup }) {
           )
         }
       }
-      const h = snapshot(s, cockpitUsedRef.current)
+      const h = snapshot(s, cockpitUsedRef.current, speedUsedRef.current)
       const k = hudKey(h)
       if (k !== key) {
         key = k
@@ -499,7 +506,11 @@ function GameView({ setup }: { setup: Setup }) {
   }
   function toggleSpeed() {
     const s = stateRef.current
-    if (s) stateRef.current = setSpeed(s, s.speed === 1 ? 2 : 1)
+    if (!s) return
+    speedUsedRef.current = true
+    const next = setSpeed(s, s.speed === 1 ? 2 : 1)
+    stateRef.current = next
+    showToast(next.speed === 2 ? 'Vitesse ×2 : les vagues arrivent deux fois plus vite' : 'Vitesse normale')
   }
   function quit() {
     router.replace('/')
@@ -570,9 +581,14 @@ function GameView({ setup }: { setup: Setup }) {
         />
         <NeonButton
           small
-          variant="ghost"
-          title={hud.speed === 2 ? '×2' : '×1'}
-          accessibilityLabel={'Vitesse ' + (hud.speed === 2 ? 'double' : 'normale')}
+          variant={hud.speed === 2 ? 'primary' : 'ghost'}
+          title={speedButtonLabel(hud.speed)}
+          pulse={hud.speedPulse}
+          accessibilityLabel={
+            hud.speed === 2
+              ? 'Vitesse double, toucher pour revenir à la normale'
+              : 'Vitesse normale, toucher pour accélérer ×2'
+          }
           onPress={toggleSpeed}
         />
         <NeonButton
