@@ -18,6 +18,8 @@ import { PictureCanvas, type PictureSink } from './PictureCanvas'
 
 const END_HOLD_MS = 1600
 const INTRO_MS = 1800
+/** Après la fin, un toucher passe le résumé, mais pas avant ce délai (évite de le sauter en tapant encore). */
+const END_SKIP_AFTER_MS = 500
 
 interface Hud {
   left: number // dixièmes de seconde
@@ -52,13 +54,19 @@ export function CockpitOverlay({
   const doneRef = useRef(onDone)
   const [hud, setHud] = useState<Hud | null>(null)
   const [intro, setIntro] = useState(true)
+  const introRef = useRef(true)
+  const endAtRef = useRef(-1)
+  const skipEndRef = useRef(false)
 
   useEffect(() => {
     doneRef.current = onDone
   }, [onDone])
 
   useEffect(() => {
-    const t = setTimeout(() => setIntro(false), INTRO_MS)
+    const t = setTimeout(() => {
+      introRef.current = false
+      setIntro(false)
+    }, INTRO_MS)
     return () => clearTimeout(t)
   }, [])
 
@@ -80,10 +88,11 @@ export function CockpitOverlay({
           if (e.type === 'breach') haptic.breach()
           else if (e.type === 'end') {
             endAt = now
+            endAtRef.current = now
             haptic.victory()
           }
         }
-        if (endAt >= 0 && !finished && now - endAt > END_HOLD_MS) {
+        if (endAt >= 0 && !finished && (now - endAt > END_HOLD_MS || skipEndRef.current)) {
           finished = true
           doneRef.current(cockpitResult(s))
         }
@@ -116,6 +125,15 @@ export function CockpitOverlay({
     const s = st.current
     const { w, h } = size.current
     if (!s || w <= 0 || h <= 0) return
+    // Premier toucher : l'intro disparaît tout de suite (le tir compte comme avant).
+    if (introRef.current) {
+      introRef.current = false
+      setIntro(false)
+    }
+    if (s.over) {
+      if (endAtRef.current >= 0 && performance.now() - endAtRef.current > END_SKIP_AFTER_MS) skipEndRef.current = true
+      return
+    }
     const touches = e.nativeEvent.changedTouches?.length ? e.nativeEvent.changedTouches : [e.nativeEvent]
     for (const t of touches) {
       const x = t.locationX
@@ -152,7 +170,7 @@ export function CockpitOverlay({
         <View pointerEvents="none" style={styles.center}>
           <Text style={styles.big}>Touchez les aliens !</Text>
           <Text style={styles.sub}>
-            +30 par alien · -10 d’énergie s’il vous atteint
+            +30 par alien · -10 d’énergie s’il vous atteint · défense en pause
             {boss ? `\nRug Mothership${bossLabel ? ' (' + bossLabel + ')' : ''} : 6 tirs, +150` : ''}
           </Text>
         </View>
@@ -163,6 +181,7 @@ export function CockpitOverlay({
           <Text style={styles.sub}>
             +{hud.points} pts · {hud.hits} touchés · -{hud.penalty} énergie
           </Text>
+          <Text style={styles.hint}>Touchez pour continuer</Text>
         </View>
       ) : null}
       <View pointerEvents="box-none" style={styles.attr}>
@@ -186,6 +205,7 @@ const styles = StyleSheet.create({
   center: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', gap: sizes.gap },
   dim: { backgroundColor: colors.overlay },
   big: { color: colors.accent, fontSize: sizes.font.xxl, fontWeight: '900', letterSpacing: 2 },
+  hint: { color: colors.textDim, fontSize: sizes.font.sm },
   sub: { color: colors.text, fontSize: sizes.font.md, textAlign: 'center' },
   attr: { position: 'absolute', bottom: sizes.pad, right: sizes.pad * 2 },
 })
