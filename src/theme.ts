@@ -276,5 +276,7 @@ export const sizes = {
     crosshairSize: 18,
     crosshairMs: 220,
     hudFont: 18,
+    countdownFont: 120, // « 3-2-1 » des dernières secondes
+    countdownOpacity: 0.45, // assez transparent pour voir les aliens derrière
   },
 } as const

@@ -2,6 +2,7 @@ import { createPicture } from '@shopify/react-native-skia'
 import { useEffect, useRef, useState } from 'react'
 import { StyleSheet, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native'
 import {
+  cockpitCountdown,
   cockpitResult,
   createCockpit,
   stepCockpit,
@@ -57,6 +58,8 @@ export function CockpitOverlay({
   const introRef = useRef(true)
   const endAtRef = useRef(-1)
   const skipEndRef = useRef(false)
+  const countdown = hud ? cockpitCountdown(hud.left, hud.over) : null
+  const lastCountRef = useRef<number | null>(null)
 
   useEffect(() => {
     doneRef.current = onDone
@@ -111,6 +114,12 @@ export function CockpitOverlay({
     return () => cancelAnimationFrame(raf)
   }, [])
 
+  // Petit « clic » discret à chaque chiffre du compte à rebours (son seul, aucun effet sur le score).
+  useEffect(() => {
+    if (countdown !== null && countdown !== lastCountRef.current) playSfx('click')
+    lastCountRef.current = countdown
+  }, [countdown])
+
   function onLayout(e: LayoutChangeEvent) {
     const { width, height } = e.nativeEvent.layout
     size.current = { w: width, h: height }
@@ -162,10 +171,19 @@ export function CockpitOverlay({
       </View>
       <View pointerEvents="none" style={styles.hud}>
         <Text style={styles.hudText}>COCKPIT</Text>
-        <Text style={styles.hudText}>{hud ? (hud.left / 10).toFixed(1) : '15.0'} s</Text>
+        <Text style={[styles.hudText, countdown !== null && { color: colors.danger }]}>
+          {hud ? (hud.left / 10).toFixed(1) : '15.0'} s
+        </Text>
         <Text style={[styles.hudText, { color: colors.accent }]}>+{hud?.points ?? 0} pts</Text>
         <Text style={[styles.hudText, { color: colors.danger }]}>-{hud?.penalty ?? 0} ⚡</Text>
       </View>
+      {countdown !== null && !intro ? (
+        <View pointerEvents="none" style={styles.center}>
+          <Text key={countdown} style={styles.countdown}>
+            {countdown}
+          </Text>
+        </View>
+      ) : null}
       {intro ? (
         <View pointerEvents="none" style={styles.center}>
           <Text style={styles.big}>Touchez les aliens !</Text>
@@ -205,6 +223,12 @@ const styles = StyleSheet.create({
   center: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', gap: sizes.gap },
   dim: { backgroundColor: colors.overlay },
   big: { color: colors.accent, fontSize: sizes.font.xxl, fontWeight: '900', letterSpacing: 2 },
+  countdown: {
+    color: colors.danger,
+    fontSize: sizes.cockpit.countdownFont,
+    fontWeight: '900',
+    opacity: sizes.cockpit.countdownOpacity,
+  },
   hint: { color: colors.textDim, fontSize: sizes.font.sm },
   sub: { color: colors.text, fontSize: sizes.font.md, textAlign: 'center' },
   attr: { position: 'absolute', bottom: sizes.pad, right: sizes.pad * 2 },
