@@ -17,6 +17,7 @@ import {
   step,
   stepTicks,
 } from './index'
+import { cloneState } from './engine'
 import { QUIET, json, ofType, put, quietGame, run } from './test-helpers'
 
 const C = GAME_CONFIG
@@ -697,5 +698,42 @@ describe('level normalization', () => {
     const b = stepTicks(createGame(TRAINING_LEVEL, 8), 300).state
     expect(a.tick).toBe(300)
     expect(JSON.stringify(a)).toBe(JSON.stringify(b))
+  })
+})
+
+describe('cloneState (copie profonde à la main, appelée à chaque frame)', () => {
+  test('égale à l’aller-retour JSON, mais sans aucune référence partagée', () => {
+    const lvl = { ...TRAINING_LEVEL, boss: { hp: 500 }, robotBonuses: { laser: 20 } }
+    let s = createGame(lvl, 7)
+    s = placeRobot(s, 'generator', 0, 0).state
+    s = step(s, 22000).state
+    s = placeRobot(s, 'laser', 2, 1).state
+    s = step(s, 5000).state
+    expect(s.robots.length).toBeGreaterThan(0)
+    expect(s.aliens.length + s.pending.length).toBeGreaterThan(0)
+    const c = cloneState(s)
+    expect(c).toEqual(JSON.parse(JSON.stringify(s)))
+    expect(c).not.toBe(s)
+    expect(c.level).not.toBe(s.level)
+    expect(c.level.waves[0]).not.toBe(s.level.waves[0])
+    expect(c.level.waves[0].aliens[0]).not.toBe(s.level.waves[0].aliens[0])
+    expect(c.level.robotBonuses).not.toBe(s.level.robotBonuses)
+    expect(c.level.boss).not.toBe(s.level.boss)
+    expect(c.cooldownUntil).not.toBe(s.cooldownUntil)
+    expect(c.robots[0]).not.toBe(s.robots[0])
+    for (const a of s.aliens) expect(c.aliens.find((x) => x.id === a.id)).not.toBe(a)
+    if (s.pending.length) expect(c.pending[0]).not.toBe(s.pending[0])
+    // modifier la copie ne touche pas l'original
+    const before = JSON.stringify(s)
+    c.robots[0].hp = -1
+    c.level.waves[0].aliens[0].count = 99
+    c.cooldownUntil.laser = 12345
+    expect(JSON.stringify(s)).toBe(before)
+  })
+
+  test('niveau sans boss : boss reste null', () => {
+    const s = createGame(TRAINING_LEVEL, 1)
+    expect(s.level.boss).toBeNull()
+    expect(cloneState(s).level.boss).toBeNull()
   })
 })

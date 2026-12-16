@@ -32,8 +32,27 @@ const CENTER = 0.5 // robot / alien center inside a cell
 
 // ------------------------------------------------------------------ helpers
 
-function cloneState(s: GameState): GameState {
-  return JSON.parse(JSON.stringify(s)) as GameState
+/**
+ * Deep copy of a GameState. step() runs on every frame (60 times per second), so this is written by hand:
+ * JSON.parse(JSON.stringify(...)) allocated a big string plus a full object graph per frame (GC pauses on
+ * mid-range Android). The result is strictly equal (toEqual) to the JSON round trip: every field of
+ * GameState is a number, string, boolean or null, or a plain array / object of those.
+ */
+export function cloneState(s: GameState): GameState {
+  const l = s.level
+  return {
+    ...s,
+    level: {
+      ...l,
+      waves: l.waves.map((w) => ({ aliens: w.aliens.map((a) => ({ ...a })) })),
+      robotBonuses: { ...l.robotBonuses },
+      boss: l.boss ? { ...l.boss } : null,
+    },
+    cooldownUntil: { ...s.cooldownUntil },
+    robots: s.robots.map((r) => ({ ...r })),
+    aliens: s.aliens.map((a) => ({ ...a })),
+    pending: s.pending.map((p) => ({ ...p })),
+  }
 }
 
 function secToTicks(sec: number, cfg: GameConfig): number {
