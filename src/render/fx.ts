@@ -239,6 +239,16 @@ export function registerPlaced(now: number, col: number, lane: number, color: Co
   spawnParticles(col + 0.5, lane + 0.5, F.placeParticles, color, now, F.particleSpeed * 0.7)
 }
 
+/**
+ * Recyclage d'un robot : anneau doré, quelques étincelles à la couleur du robot et « +N » doré
+ * au-dessus de la case (le remboursement, déjà crédité par le moteur). Affichage seulement.
+ */
+export function registerRecycled(now: number, col: number, lane: number, refund: number, color: ColorKey): void {
+  spawnRing(col + 0.5, lane + 0.5, now, 'gold', false)
+  spawnParticles(col + 0.5, lane + 0.5, F.recycleParticles, color, now, F.particleSpeed * 0.5)
+  spawnPopup(col + 0.5, lane + 0.2, '+' + refund, 'gold', now, F.producedPopupFont)
+}
+
 export function registerVictory(now: number, cols: number, lanes: number): void {
   const keys: ColorKey[] = ['accent', 'magenta', 'gold', 'shield']
   for (let i = 0; i < 6; i++) {

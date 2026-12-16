@@ -36,6 +36,7 @@ import { drawGame } from '@/src/render/drawGame'
 import {
   registerKill,
   registerPlaced,
+  registerRecycled,
   registerVictory,
   resetFx,
   setFxQuality,
@@ -231,6 +232,8 @@ function GameView({ setup }: { setup: Setup }) {
             break
           case 'recycled':
             haptic.placed()
+            playSfx('energy')
+            registerRecycled(now, e.col, e.lane, e.refund, e.robot)
             break
           case 'killed':
             haptic.killed()

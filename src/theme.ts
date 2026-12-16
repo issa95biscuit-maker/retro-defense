@@ -237,6 +237,7 @@ export const sizes = {
       popupMs: 850,
       popupRise: 0.9, // cases
       popupFont: 15,
+      recycleParticles: 6, // étincelles à la couleur du robot quand on le recycle
       producedPopupFont: 12, // « +25 » doré au-dessus d'un générateur qui produit
       comboWindowMs: 2600, // une série continue si on élimine un alien dans ce délai
       comboMinShow: 2,
