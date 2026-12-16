@@ -71,6 +71,8 @@ const ROBOT_COLOR: Record<RobotType, string> = {
   shield: colors.shield,
 }
 const focus = { x: 0, y: 0, s: 0 }
+/** Délai avant de proposer l'Entraînement si le niveau du jour tarde à arriver. */
+const LOADING_FALLBACK_MS = 3000
 const ALIEN_FR: Record<string, string> = { rapide: 'Rapide', tank: 'Tank', volant: 'Volant' }
 
 type Mode = 'daily' | 'training'
@@ -85,6 +87,13 @@ export default function GameScreen() {
   const params = useLocalSearchParams<{ mode?: string; run?: string }>()
   const wantDaily = params.mode === 'daily'
   const [setup, setSetup] = useState<Setup | null>(null)
+  const [slow, setSlow] = useState(false)
+
+  useEffect(() => {
+    if (setup) return
+    const id = setTimeout(() => setSlow(true), LOADING_FALLBACK_MS)
+    return () => clearTimeout(id)
+  }, [setup])
 
   useEffect(() => {
     let alive = true
@@ -100,10 +109,13 @@ export default function GameScreen() {
         if (d) setDailyLevel(d)
       }
       if (!alive) return
+      // Le joueur a peut-être déjà choisi l'Entraînement pendant l'attente : on ne l'écrase pas.
       setSetup(
-        d
-          ? { mode: 'daily', daily: d, notice: d.stale ? 'Données d’hier : source indisponible' : null }
-          : { mode: 'training', daily: null, notice: 'Données de marché indisponibles : Entraînement' },
+        (prev) =>
+          prev ??
+          (d
+            ? { mode: 'daily', daily: d, notice: d.stale ? 'Données d’hier : source indisponible' : null }
+            : { mode: 'training', daily: null, notice: 'Données de marché indisponibles : Entraînement' }),
       )
     }
     void load()
@@ -116,6 +128,19 @@ export default function GameScreen() {
     return (
       <SafeAreaView style={[styles.screen, styles.centered]}>
         <StateView kind="loading" message="Génération du niveau du jour…" />
+        {slow ? (
+          <NeonButton
+            small
+            variant="ghost"
+            title="▶ JOUER L’ENTRAÎNEMENT"
+            accessibilityLabel="Jouer l’Entraînement pendant le chargement"
+            onPress={() =>
+              setSetup(
+                (prev) => prev ?? { mode: 'training', daily: null, notice: 'Chargement trop long : Entraînement' },
+              )
+            }
+          />
+        ) : null}
         <CoinGeckoAttribution />
       </SafeAreaView>
     )
