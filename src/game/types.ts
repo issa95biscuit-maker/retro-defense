@@ -179,6 +179,8 @@ export type GameEvent =
   | { type: 'recycled'; tick: number; robot: RobotType; lane: number; col: number; refund: number }
   | { type: 'killed'; tick: number; alien: AlienType; lane: number; x: number; boss: boolean }
   | { type: 'robotDestroyed'; tick: number; robot: RobotType; lane: number; col: number }
+  /** Un générateur vient de produire de l'énergie (retour visuel uniquement). */
+  | { type: 'produced'; tick: number; lane: number; col: number; amount: number }
   | { type: 'waveStart'; tick: number; wave: number; totalWaves: number }
   | { type: 'bossSpawned'; tick: number; lane: number }
   | { type: 'victory'; tick: number; score: number }

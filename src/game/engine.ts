@@ -269,7 +269,7 @@ export function stepTicks(prev: GameState, n: number, cfg: GameConfig = GAME_CON
 function runTick(state: GameState, events: GameEvent[], cfg: GameConfig): void {
   state.tick += 1
   tickEnergy(state, cfg)
-  tickGenerators(state, cfg)
+  tickGenerators(state, events, cfg)
   tickWaves(state, events, cfg)
   tickSpawns(state, events, cfg)
   tickLasers(state, events, cfg)
@@ -284,12 +284,14 @@ function tickEnergy(state: GameState, cfg: GameConfig): void {
   }
 }
 
-function tickGenerators(state: GameState, cfg: GameConfig): void {
+function tickGenerators(state: GameState, events: GameEvent[], cfg: GameConfig): void {
   const g = cfg.robots.generator
   for (const r of state.robots) {
     if (r.type !== 'generator' || state.tick < r.nextActionTick) continue
-    state.energy += Math.round(g.energyAmount * bonusFactor(state, 'generator'))
+    const amount = Math.round(g.energyAmount * bonusFactor(state, 'generator'))
+    state.energy += amount
     r.nextActionTick += secToTicks(g.intervalSec, cfg)
+    events.push({ type: 'produced', tick: state.tick, lane: r.lane, col: r.col, amount })
   }
 }
 

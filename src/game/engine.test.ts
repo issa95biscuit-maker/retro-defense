@@ -102,6 +102,14 @@ describe('energy', () => {
     expect(s.energy).toBe(75)
   })
 
+  test('generator production emits a "produced" event (visual feedback only)', () => {
+    let s = quietGame()
+    s = placeRobot(s, 'generator', 2, 3, QUIET).state
+    const r = run(s, 360, QUIET)
+    expect(ofType(r.events, 'produced')).toEqual([{ type: 'produced', tick: 360, lane: 2, col: 3, amount: 25 }])
+    expect(r.state.energy).toBe(25)
+  })
+
   test('two generators stack; recycling one stops its production', () => {
     let s = quietGame()
     s.energy = 500

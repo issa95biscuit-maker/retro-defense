@@ -274,6 +274,9 @@ function GameView({ setup }: { setup: Setup }) {
             if (streak.count >= G.fx.comboMinShow) playSfx('combo')
             if (e.boss) triggerShake(now, G.fx.shakeBossKill)
             break
+          case 'produced':
+            spawnPopup(e.col + 0.5, e.lane + 0.2, '+' + e.amount, 'gold', now, G.fx.producedPopupFont)
+            break
           case 'robotDestroyed':
             haptic.robotDestroyed()
             playSfx('hit')
