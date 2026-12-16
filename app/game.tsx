@@ -608,7 +608,12 @@ function GameView({ setup }: { setup: Setup }) {
                 }}
                 style={[styles.item, { borderColor: sel ? colors.selected : ROBOT_COLOR[r] }, sel && styles.itemSel]}
               >
-                <Text style={[styles.itemName, { color: ROBOT_COLOR[r] }]} numberOfLines={1}>
+                <Text
+                  style={[styles.itemName, { color: ROBOT_COLOR[r] }]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.9}
+                >
                   {ROBOT_NAMES[r].toUpperCase()}
                 </Text>
                 <View style={styles.itemRow}>
@@ -632,7 +637,7 @@ function GameView({ setup }: { setup: Setup }) {
             )
           })}
           <View style={styles.hudFooter}>
-            <Text style={styles.dimSmall}>Appui long : recycler (+50 %)</Text>
+            <Text style={styles.hudHelp}>Appui long : recycler (+50 %)</Text>
             <CoinGeckoAttribution />
           </View>
         </View>
@@ -722,9 +727,10 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   itemSel: { borderWidth: 2, backgroundColor: colors.selectedBg },
-  itemName: { fontFamily: fonts.pixel, fontSize: sizes.pixel.xs },
-  itemCost: { color: colors.text, fontSize: sizes.font.xs },
-  itemBonus: { color: colors.up, fontSize: sizes.font.xs },
+  itemName: { fontSize: G.paletteNameFont, fontWeight: '800', letterSpacing: G.paletteNameLetterSpacing },
+  itemCost: { color: colors.text, fontSize: G.paletteTextFont, fontWeight: '600' },
+  itemBonus: { color: colors.up, fontSize: G.paletteTextFont },
+  hudHelp: { color: colors.textDim, fontSize: G.hudHelpFont },
   itemRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   cooldown: {
     position: 'absolute',
