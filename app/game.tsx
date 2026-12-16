@@ -1,7 +1,7 @@
 import { createPicture } from '@shopify/react-native-skia'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AppState, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native'
+import { AppState, BackHandler, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { CoinGeckoAttribution } from '@/components/legal'
 import { NeonButton } from '@/components/neon-button'
@@ -30,6 +30,8 @@ import {
   cockpitAvailable,
   dateSeed,
   levelLabels,
+  needsPlacementHint,
+  placementHint,
   ROBOT_NAMES,
   type LevelLabels,
   type TokenLabel,
@@ -129,6 +131,8 @@ interface Hud {
   cooldown: Record<RobotType, number> // dixièmes de seconde restants
   cockpitReady: boolean
   bossOnField: boolean
+  /** Aucun robot posé : on affiche l'aide du premier placement. */
+  hint: boolean
 }
 
 function snapshot(s: GameState, cockpitUsed: boolean): Hud {
@@ -149,6 +153,7 @@ function snapshot(s: GameState, cockpitUsed: boolean): Hud {
     },
     cockpitReady: cockpitAvailable(s, cockpitUsed),
     bossOnField: s.aliens.some((a) => a.type === 'boss'),
+    hint: needsPlacementHint(s),
   }
 }
 
@@ -166,6 +171,7 @@ function hudKey(h: Hud): string {
     h.cooldown.shield,
     h.cockpitReady,
     h.bossOnField,
+    h.hint,
   ].join('|')
 }
 
@@ -419,6 +425,18 @@ function GameView({ setup }: { setup: Setup }) {
     return () => sub.remove()
   }, [])
 
+  // bouton Retour d'Android : pause d'abord (puis reprise), jamais une sortie directe en pleine partie
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      const s = stateRef.current
+      if (cockpitOpenRef.current || !s) return true
+      if (s.status !== 'playing') return true // l'écran de résultats arrive tout seul
+      stateRef.current = setPaused(s, !s.paused)
+      return true
+    })
+    return () => sub.remove()
+  }, [])
+
   function onCanvasLayout(e: LayoutChangeEvent) {
     const { width, height } = e.nativeEvent.layout
     layoutRef.current = computeBoardView(
@@ -479,6 +497,15 @@ function GameView({ setup }: { setup: Setup }) {
   function quit() {
     router.replace('/')
   }
+  /** ✕ : une partie en cours se met d'abord en pause (menu Reprendre / Quitter), pour ne jamais perdre une partie d'un appui. */
+  function requestQuit() {
+    const s = stateRef.current
+    if (s && s.status === 'playing' && !s.paused) {
+      stateRef.current = setPaused(s, true)
+      return
+    }
+    quit()
+  }
 
   const onCockpitDone = useCallback(
     (res: CockpitResult) => {
@@ -499,7 +526,13 @@ function GameView({ setup }: { setup: Setup }) {
     <SafeAreaView style={styles.screen} edges={['left', 'right', 'bottom', 'top']}>
       {/* barre du haut */}
       <View style={styles.topBar}>
-        <NeonButton small variant="ghost" title="✕" accessibilityLabel="Quitter la partie" onPress={quit} />
+        <NeonButton
+          small
+          variant="ghost"
+          title="✕"
+          accessibilityLabel="Mettre en pause et quitter"
+          onPress={requestQuit}
+        />
         <View style={styles.waveBox}>
           <Text style={styles.waveText} numberOfLines={1}>
             {hud.wave === 0 ? `1RE VAGUE DANS ${hud.nextWaveSec} S` : `VAGUE ${hud.wave}/${hud.totalWaves}`}
@@ -604,6 +637,12 @@ function GameView({ setup }: { setup: Setup }) {
         >
           <PictureCanvas sinkRef={sink} style={StyleSheet.absoluteFill} />
           <WaveBanner banner={banner} />
+          {hud.hint && !cockpitOpen ? (
+            <View pointerEvents="none" style={styles.hint}>
+              <Text style={styles.hintTitle}>Touche une case de la grille pour poser le robot choisi</Text>
+              <Text style={styles.hintText}>{placementHint(selected)}</Text>
+            </View>
+          ) : null}
           {toast ? (
             <View pointerEvents="none" style={styles.toast}>
               <Text style={styles.toastText}>{toast}</Text>
@@ -688,6 +727,22 @@ const styles = StyleSheet.create({
   cooldownText: { color: colors.text, fontFamily: fonts.pixel, fontSize: sizes.pixel.xs },
   hudFooter: { marginTop: 'auto', gap: sizes.gap / 2, paddingBottom: sizes.gap / 2 },
   canvasWrap: { flex: 1 },
+  hint: {
+    position: 'absolute',
+    bottom: sizes.gap * 4,
+    alignSelf: 'center',
+    maxWidth: '90%',
+    alignItems: 'center',
+    gap: space.xs,
+    backgroundColor: colors.overlay,
+    borderWidth: sizes.border,
+    borderColor: colors.accent,
+    borderRadius: sizes.radius,
+    paddingHorizontal: sizes.pad,
+    paddingVertical: sizes.gap / 2,
+  },
+  hintTitle: { color: colors.accent, fontSize: sizes.font.sm, fontWeight: '700', textAlign: 'center' },
+  hintText: { color: colors.text, fontSize: sizes.font.sm, textAlign: 'center' },
   toast: { position: 'absolute', bottom: sizes.gap, left: 0, right: 0, alignItems: 'center' },
   toastText: {
     color: colors.text,

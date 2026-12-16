@@ -11,6 +11,8 @@ import {
   EMPTY_LABELS,
   laserTarget,
   levelLabels,
+  needsPlacementHint,
+  placementHint,
   scoreBreakdown,
   tokenLabel,
 } from './view'
@@ -172,5 +174,23 @@ describe('buildShareText', () => {
     expect(t).toContain('entraînement')
     expect(t).not.toContain('Token du jour')
     expect(t).toContain('Data by CoinGecko')
+  })
+})
+
+describe('aide de placement (premier lancement)', () => {
+  it('est visible tant qu’aucun robot n’est posé, puis disparaît', () => {
+    const s = createGame(TRAINING_LEVEL, 1)
+    expect(needsPlacementHint(s)).toBe(true)
+    const placed = placeRobot(s, 'generator', 2, 0)
+    expect(placed.ok).toBe(true)
+    expect(needsPlacementHint(placed.state)).toBe(false)
+  })
+  it('est masquée en pause et en fin de partie', () => {
+    const s = createGame(TRAINING_LEVEL, 1)
+    expect(needsPlacementHint({ ...s, paused: true })).toBe(false)
+    expect(needsPlacementHint({ ...s, status: 'defeat' })).toBe(false)
+  })
+  it('donne une phrase par robot', () => {
+    for (const r of ['generator', 'laser', 'shield'] as const) expect(placementHint(r).length).toBeGreaterThan(10)
   })
 })

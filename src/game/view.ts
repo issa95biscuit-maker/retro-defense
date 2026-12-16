@@ -139,6 +139,23 @@ export function actionFailureText(reason: string | null): string {
   }
 }
 
+/** Aide du tout début : visible tant qu'aucun robot n'est posé (le joueur comprend quoi toucher en quelques secondes). */
+export function needsPlacementHint(state: GameState): boolean {
+  return state.status === 'playing' && !state.paused && state.robots.length === 0
+}
+
+/** Phrase courte qui explique le robot sélectionné dans la palette. */
+export function placementHint(robot: RobotType): string {
+  switch (robot) {
+    case 'generator':
+      return 'Le Générateur produit de l’énergie ⚡'
+    case 'laser':
+      return 'Le Laser tire sur les aliens de sa ligne'
+    case 'shield':
+      return 'Le Bouclier bloque les aliens et protège les autres robots'
+  }
+}
+
 export const ROBOT_NAMES: Record<RobotType, string> = {
   generator: 'Générateur',
   laser: 'Laser',
