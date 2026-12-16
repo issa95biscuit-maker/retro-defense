@@ -1,3 +1,4 @@
+import { loadCachedLevel, saveCachedLevel } from '@/src/api/levelCache'
 import type { DailyLevel, LevelResult } from '@/src/game/level-types'
 
 /** Seule variable côté appli. Aucune clé : le proxy détient les secrets. */
@@ -16,7 +17,10 @@ async function getJson(path: string, timeoutMs = 8000): Promise<unknown> {
   }
 }
 
-/** Ne lève jamais : si le proxy est coupé, renvoie « unavailable » (l'appli propose l'Entraînement). */
+/**
+ * Ne lève jamais. Niveau frais : gardé sur le téléphone. Proxy coupé ou sans données : niveau déjà reçu
+ * aujourd'hui (ou celui d'hier, marqué « Données d'hier ») ; sinon « unavailable » (l'appli propose l'Entraînement).
+ */
 export async function fetchDailyLevel(): Promise<LevelResult> {
   try {
     const body = (await getJson('/api/daily-level')) as Partial<DailyLevel> | { available: false }
@@ -26,12 +30,15 @@ export async function fetchDailyLevel(): Promise<LevelResult> {
       Array.isArray((body as DailyLevel).waves) &&
       (body as DailyLevel).waves.length > 0
     ) {
-      return { kind: 'ok', level: body as DailyLevel }
+      const level = body as DailyLevel
+      await saveCachedLevel(level)
+      return { kind: 'ok', level }
     }
-    return { kind: 'unavailable' }
   } catch {
-    return { kind: 'unavailable' }
+    // proxy injoignable : on tente le cache ci-dessous
   }
+  const cached = await loadCachedLevel(utcToday())
+  return cached ? { kind: 'ok', level: cached } : { kind: 'unavailable' }
 }
 
 export interface LeaderboardRow {
