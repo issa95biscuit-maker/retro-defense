@@ -9,7 +9,7 @@ import { Screen } from '@/components/screen'
 import Animated, { FlipInXUp } from 'react-native-reanimated'
 import { ScoreSubmit } from '@/components/score-submit'
 import { getDailyLevel } from '@/src/api/session'
-import { recordBest, type BestUpdate } from '@/src/best'
+import { markTrainingDone, recordBest, type BestUpdate } from '@/src/best'
 import { buildShareText, scoreBreakdown } from '@/src/game/view'
 import { colors, fonts, sizes, space } from '@/src/theme'
 
@@ -60,6 +60,7 @@ export default function ResultsScreen() {
   useEffect(() => {
     if (recorded.current) return
     recorded.current = true
+    if (mode === 'training') void markTrainingDone()
     void recordBest(mode, b.total).then(setBest)
   }, [mode, b.total])
 

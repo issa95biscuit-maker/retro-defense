@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
-import { useRouter } from 'expo-router'
+import { useFocusEffect, useRouter } from 'expo-router'
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
 import { colors, fonts, sizes, space } from '@/src/theme'
 import { fetchDailyLevel, fmtPct, PROXY_URL } from '@/src/api/proxy'
@@ -14,6 +14,7 @@ import { Logo3D } from '@/components/logo-3d'
 import { useTilt } from '@/components/use-tilt'
 import Animated, { FlipInXUp, FlipInYLeft, useAnimatedStyle } from 'react-native-reanimated'
 import { getSettings } from '@/src/settings'
+import { loadFirstRun } from '@/src/best'
 import { Screen } from '@/components/screen'
 import { StateView } from '@/components/state-view'
 import type { DailyLevel, LevelResult } from '@/src/game/level-types'
@@ -44,6 +45,19 @@ export default function HomeScreen() {
       alive = false
     }
   }, [])
+  // 1er lancement : Entraînement en bouton principal (relu au retour sur l'accueil)
+  const [firstRun, setFirstRun] = useState(false)
+  useFocusEffect(
+    useCallback(() => {
+      let alive = true
+      void loadFirstRun().then((v) => {
+        if (alive) setFirstRun(v)
+      })
+      return () => {
+        alive = false
+      }
+    }, []),
+  )
   const reload = useCallback(() => {
     setLevel(null)
     void fetchDailyLevel().then((r) => {
@@ -84,26 +98,54 @@ export default function HomeScreen() {
           <Animated.View style={heroStyle}>
             <HeroArt />
           </Animated.View>
-          <NeonButton
-            title="▶ JOUER LE NIVEAU DU JOUR"
-            disabled={!ok}
-            pulse={!!ok}
-            accessibilityLabel="Jouer le niveau du jour"
-            onPress={() => play('daily')}
-          />
-          {!ok ? (
-            <Text style={styles.hint}>
-              {level === null ? 'Chargement du niveau du jour…' : 'Niveau du jour indisponible : lance l’Entraînement.'}
-            </Text>
-          ) : null}
+          {firstRun ? (
+            <>
+              <NeonButton
+                title="▶ ENTRAÎNEMENT"
+                pulse
+                accessibilityLabel="Commencer par l’Entraînement"
+                onPress={() => play('training')}
+              />
+              <Text style={styles.start}>Commence ici : une partie d’entraînement pour apprendre.</Text>
+            </>
+          ) : (
+            <>
+              <NeonButton
+                title="▶ JOUER LE NIVEAU DU JOUR"
+                disabled={!ok}
+                pulse={!!ok}
+                accessibilityLabel="Jouer le niveau du jour"
+                onPress={() => play('daily')}
+              />
+              {!ok ? (
+                <Text style={styles.hint}>
+                  {level === null
+                    ? 'Chargement du niveau du jour…'
+                    : 'Niveau du jour indisponible : lance l’Entraînement.'}
+                </Text>
+              ) : null}
+            </>
+          )}
           <View style={styles.btnRow}>
-            <NeonButton
-              small
-              variant="ghost"
-              title="ENTRAÎNEMENT"
-              style={styles.flex}
-              onPress={() => play('training')}
-            />
+            {firstRun ? (
+              <NeonButton
+                small
+                variant="ghost"
+                title="NIVEAU DU JOUR"
+                disabled={!ok}
+                accessibilityLabel="Jouer le niveau du jour"
+                style={styles.flex}
+                onPress={() => play('daily')}
+              />
+            ) : (
+              <NeonButton
+                small
+                variant="ghost"
+                title="ENTRAÎNEMENT"
+                style={styles.flex}
+                onPress={() => play('training')}
+              />
+            )}
             <NeonButton
               small
               variant="ghost"
@@ -248,6 +290,7 @@ const styles = StyleSheet.create({
   btnRow: { flexDirection: 'row', gap: space.sm },
   tag: { color: colors.textDim, fontSize: sizes.font.sm },
   hint: { color: colors.textDim, fontSize: sizes.font.xs },
+  start: { color: colors.accent, fontSize: sizes.font.sm, fontWeight: 'bold' },
   attr: { color: colors.accent, fontSize: sizes.font.sm, textDecorationLine: 'underline' },
   card: { gap: space.sm },
   kpis: { flexDirection: 'row', gap: space.sm },
