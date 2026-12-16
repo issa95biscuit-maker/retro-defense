@@ -56,6 +56,7 @@ import { resetCamera, screenToCell, startCrtOff, triggerCamera } from '@/src/ren
 import { computeBoardView, projectPoint, type BoardView } from '@/src/render/projection'
 import { getSettings } from '@/src/settings'
 import { PictureCanvas, type PictureSink } from '@/src/render/PictureCanvas'
+import { RobotIcon } from '@/src/render/RobotIcon'
 import { colors, fonts, sizes, space } from '@/src/theme'
 
 const G = sizes.game
@@ -604,7 +605,10 @@ function GameView({ setup }: { setup: Setup }) {
                 <Text style={[styles.itemName, { color: ROBOT_COLOR[r] }]} numberOfLines={1}>
                   {ROBOT_NAMES[r].toUpperCase()}
                 </Text>
-                <Text style={[styles.itemCost, poor && { color: colors.danger }]}>⚡ {cfg.cost}</Text>
+                <View style={styles.itemRow}>
+                  <Text style={[styles.itemCost, poor && { color: colors.danger }]}>⚡ {cfg.cost}</Text>
+                  <RobotIcon type={r} size={G.paletteIconSize} />
+                </View>
                 {bonus ? (
                   <Text style={styles.itemBonus} numberOfLines={1}>
                     {bonus.symbol} {bonus.pct}
@@ -715,6 +719,7 @@ const styles = StyleSheet.create({
   itemName: { fontFamily: fonts.pixel, fontSize: sizes.pixel.xs },
   itemCost: { color: colors.text, fontSize: sizes.font.xs },
   itemBonus: { color: colors.up, fontSize: sizes.font.xs },
+  itemRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   cooldown: {
     position: 'absolute',
     left: 0,
