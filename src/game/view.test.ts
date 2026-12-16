@@ -8,6 +8,7 @@ import {
   buildShareText,
   cockpitAvailable,
   dateSeed,
+  defeatTip,
   EMPTY_LABELS,
   laserTarget,
   levelLabels,
@@ -233,5 +234,79 @@ describe('speedButtonPulse / speedButtonLabel', () => {
   it('libellé avec la vitesse actuelle', () => {
     expect(speedButtonLabel(1)).toBe('▶ ×1')
     expect(speedButtonLabel(2)).toBe('▶▶ ×2')
+  })
+})
+
+describe('defeatTip', () => {
+  const lost = (setup: (s: ReturnType<typeof createGame>) => void) => {
+    const s = createGame(TRAINING_LEVEL, 1)
+    setup(s)
+    s.status = 'defeat'
+    return s
+  }
+  const robot = (lane: number, col: number, type: 'generator' | 'laser' | 'shield') => ({
+    id: lane * 10 + col,
+    type,
+    lane,
+    col,
+    hp: 100,
+    maxHp: 100,
+    nextActionTick: 0,
+  })
+  const breach = (lane: number) => ({
+    id: 999,
+    type: 'fast' as const,
+    lane,
+    x: -0.1,
+    hp: 10,
+    maxHp: 10,
+    skippedShieldId: null,
+    skipDone: false,
+  })
+
+  it('is null when the game is not lost', () => {
+    expect(defeatTip(createGame(TRAINING_LEVEL, 1))).toBeNull()
+  })
+  it('suggests generators first', () => {
+    const s = lost((g) => {
+      g.robots = [robot(0, 2, 'laser')]
+      g.aliens = [breach(0)]
+      g.energy = 0
+    })
+    expect(defeatTip(s)).toContain('Générateurs')
+  })
+  it('names the breached lane without laser (1-based)', () => {
+    const s = lost((g) => {
+      g.robots = [robot(0, 0, 'generator'), robot(1, 2, 'laser')]
+      g.aliens = [breach(2)]
+      g.energy = 0
+    })
+    expect(defeatTip(s)).toContain('Ligne 3')
+  })
+  it('flags unspent energy', () => {
+    const s = lost((g) => {
+      g.robots = [robot(0, 0, 'generator'), robot(2, 2, 'laser')]
+      g.aliens = [breach(2)]
+      g.energy = 250
+    })
+    expect(defeatTip(s)).toContain('250')
+  })
+  it('suggests a shield, then a second laser', () => {
+    const s = lost((g) => {
+      g.robots = [robot(0, 0, 'generator'), robot(2, 2, 'laser')]
+      g.aliens = [breach(2)]
+      g.energy = 0
+    })
+    expect(defeatTip(s)).toContain('Bouclier')
+    s.robots.push(robot(2, 4, 'shield'))
+    expect(defeatTip(s)).toContain('2e Laser')
+  })
+  it('does not change the score', () => {
+    const s = lost((g) => {
+      g.aliens = [breach(0)]
+    })
+    const before = computeScore(s)
+    defeatTip(s)
+    expect(computeScore(s)).toBe(before)
   })
 })

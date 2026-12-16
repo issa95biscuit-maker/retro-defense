@@ -26,6 +26,7 @@ import type { DailyLevel } from '@/src/game/level-types'
 import { TRAINING_LEVEL } from '@/src/game/levels'
 import type { GameEvent, GameState, RobotType } from '@/src/game/types'
 import {
+  defeatTip,
   actionFailureText,
   cockpitAvailable,
   dateSeed,
@@ -256,6 +257,7 @@ function GameView({ setup }: { setup: Setup }) {
             score: String(s.score),
             waves: String(s.wavesStarted),
             totalWaves: String(s.level.waves.length),
+            tip: defeatTip(s) ?? '',
           },
         })
       }, G.endDelayMs)

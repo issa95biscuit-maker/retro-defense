@@ -180,6 +180,26 @@ export function speedButtonPulse(state: GameState, speedUsed: boolean): boolean 
   )
 }
 
+/**
+ * Conseil d'une ligne affiché sur l'écran de défaite, selon la cause probable (état final de la partie).
+ * Purement informatif : ne lit que l'état, ne change ni le score ni l'équilibre. null si pas de défaite.
+ */
+export function defeatTip(state: GameState, cfg: GameConfig = GAME_CONFIG): string | null {
+  if (state.status !== 'defeat') return null
+  const breach = state.aliens.find((a) => a.x < 0)
+  const lane = breach ? breach.lane : null
+  const onLane = (t: RobotType) => lane !== null && state.robots.some((r) => r.lane === lane && r.type === t)
+  if (!state.robots.some((r) => r.type === 'generator'))
+    return 'Pose 2 ou 3 Générateurs ⚡ dès le début : plus d’énergie, donc plus de robots.'
+  if (lane !== null && !onLane('laser'))
+    return 'Ligne ' + (lane + 1) + ' percée sans Laser : garde au moins un Laser sur chaque ligne.'
+  if (state.energy >= cfg.robots.laser.cost)
+    return 'Il te restait ' + state.energy + ' ⚡ : dépense ton énergie en robots au lieu de la garder.'
+  if (lane !== null && !onLane('shield'))
+    return 'Ajoute un Bouclier devant tes Lasers sur la ligne ' + (lane + 1) + ' pour les protéger.'
+  return 'Renforce les lignes chargées avec un 2e Laser : les vagues durcissent vite.'
+}
+
 /** Libellé du bouton de vitesse : pictogramme « avance rapide » + vitesse actuelle. */
 export function speedButtonLabel(speed: number): string {
   return speed === 2 ? '▶▶ ×2' : '▶ ×1'

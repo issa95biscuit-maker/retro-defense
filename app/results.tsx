@@ -46,8 +46,10 @@ export default function ResultsScreen() {
     score?: string
     waves?: string
     totalWaves?: string
+    tip?: string
   }>()
   const victory = p.victory === '1'
+  const tip = !victory && typeof p.tip === 'string' && p.tip ? p.tip : null
   const mode = p.mode === 'daily' ? 'daily' : 'training'
   const date = typeof p.date === 'string' && p.date ? p.date : null
   const b = useMemo(
@@ -95,6 +97,11 @@ export default function ResultsScreen() {
             {mode === 'daily' ? `Niveau du jour ${date ?? 'n/d'} (UTC)` : 'Entraînement'} · vagues {int(p.waves)}/
             {int(p.totalWaves)}
           </Text>
+          {tip ? (
+            <Text style={styles.tip} accessibilityRole="text">
+              💡 {tip}
+            </Text>
+          ) : null}
           <Text style={styles.total} accessibilityLabel={`Score ${b.total} points`} accessibilityLiveRegion="polite">
             {shown}
             <Text style={styles.unit}> PTS</Text>
@@ -167,6 +174,7 @@ const styles = StyleSheet.create({
   txt: { color: colors.text, fontSize: sizes.font.md },
   strong: { fontWeight: '800', color: colors.gold },
   dim: { color: colors.textDim, fontSize: sizes.font.sm },
+  tip: { color: colors.text, fontSize: sizes.font.md, fontWeight: '700' },
   line: { flexDirection: 'row', justifyContent: 'space-between' },
   sep: { height: 1, backgroundColor: colors.panelBorder },
   disclaimer: { marginTop: space.sm },
