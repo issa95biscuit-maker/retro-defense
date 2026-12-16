@@ -45,4 +45,22 @@ describe('mixage des effets sonores', () => {
     // plusieurs générateurs qui produisent au même tick ne font qu'un seul tintement
     expect(MIX.energy.minGapMs).toBeGreaterThanOrEqual(200)
   })
+  it("la pose d'un robot a son propre son, court et distinct du click d'interface", () => {
+    const place = fs.readFileSync(path.join(AUDIO, 'place.wav'))
+    const click = fs.readFileSync(path.join(AUDIO, 'click.wav'))
+    expect(place.toString('base64')).not.toBe(click.toString('base64'))
+    const { seconds } = wavInfo('place')
+    expect(seconds).toBeGreaterThan(wavInfo('click').seconds)
+    expect(seconds).toBeLessThan(0.2)
+    // reste sous les éliminations et les annonces, une pose = un son
+    expect(MIX.place.vol).toBeLessThan(MIX.kill.vol)
+    expect(MIX.place.minGapMs).toBeLessThanOrEqual(100)
+  })
+
+  it('la pose (événement placed) joue « place » et non plus « click »', () => {
+    const game = fs.readFileSync(path.join(__dirname, '..', '..', 'app', 'game.tsx'), 'utf8')
+    const placed = game.slice(game.indexOf("case 'placed':"), game.indexOf("case 'recycled':"))
+    expect(placed).toContain("playSfx('place')")
+    expect(placed).not.toContain("playSfx('click')")
+  })
 })

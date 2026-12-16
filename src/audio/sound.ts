@@ -19,6 +19,7 @@ const SOURCES: Record<Sfx, number> = {
   defeat: require('../../assets/audio/defeat.wav'),
   click: require('../../assets/audio/click.wav'),
   energy: require('../../assets/audio/energy.wav'),
+  place: require('../../assets/audio/place.wav'),
 }
 const MUSIC_VOL = 0.32
 

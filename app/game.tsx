@@ -225,7 +225,7 @@ function GameView({ setup }: { setup: Setup }) {
         switch (e.type) {
           case 'placed':
             haptic.placed()
-            playSfx('click')
+            playSfx('place')
             registerPlaced(now, e.col, e.lane, e.robot)
             break
           case 'recycled':

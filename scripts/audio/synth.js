@@ -158,6 +158,13 @@ const sfx = {
     tone(b, 0.05, 0.09, midi(93), 0.5, 'tri', { a: 0.002, r: 0.06 })
     tone(b, 0.05, 0.09, midi(105), 0.08, 'sine', { a: 0.002, r: 0.06 })
   },
+  // pose d'un robot : « clonk » mécanique grave (chute de hauteur) puis petit bip de confirmation,
+  // distinct du « click » d'interface ; sans bruit (n'utilise pas noise() : autres fichiers inchangés)
+  place(b) {
+    tone(b, 0, 0.07, (t) => 260 * Math.exp(-t * 25) + 90, 0.7, 'square', { duty: 0.5, a: 0.001, r: 0.03 })
+    tone(b, 0, 0.06, (t) => 130 * Math.exp(-t * 20) + 50, 0.5, 'tri', { a: 0.001, r: 0.03 })
+    tone(b, 0.06, 0.05, midi(79), 0.3, 'square', { duty: 0.25, a: 0.002, r: 0.03 })
+  },
 }
 const SFX_LEN = {
   shoot: 0.1,
@@ -171,6 +178,7 @@ const SFX_LEN = {
   defeat: 1.2,
   click: 0.03,
   energy: 0.15,
+  place: 0.12,
 }
 
 /** Boucle musicale : la mineur, 120 BPM, Am F C G × 4 + Am E (18 mesures = 36 s). */
