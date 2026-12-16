@@ -1,5 +1,6 @@
 import { Skia, TileMode, type SkCanvas, type SkMatrix, type SkPath, type SkShader } from '@shopify/react-native-skia'
 import { GAME_CONFIG } from '@/src/game/config'
+import { upcomingSpawnLanes } from '@/src/game/arrivals'
 import { cooldownRemainingMs } from '@/src/game/engine'
 import type { Alien, AlienType, GameState, Robot, RobotType } from '@/src/game/types'
 import { laserTarget } from '@/src/game/view'
@@ -96,6 +97,7 @@ function prepare(v: BoardView): void {
 // ------------------------------------------------------------------ état réutilisé (aucune allocation)
 let frameNo = 0
 let occupancy = new Uint8Array(0)
+let arrivals = new Float32Array(0)
 const shake = { x: 0, y: 0 }
 const pose: CameraPose = { zoom: 1, fx: 0, fy: 0, rot: 0 }
 const P = { x: 0, y: 0, s: 0 }
@@ -229,8 +231,35 @@ function drawFloor(canvas: SkCanvas, s: GameState, v: BoardView, now: number, se
   p.line.setStrokeWidth(G.baseLineWidth * k)
   setPaint(p.line, 'baseLine', pulse)
   canvas.drawLine(0, 0, 0, v.lanes, p.line)
+  if (s.status === 'playing') drawArrivalWarnings(canvas, s, v, now, k)
   if (selected && s.status === 'playing') drawPlacementGhosts(canvas, s, v, now, selected)
   canvas.restore()
+}
+
+/**
+ * Alerte d'arrivée : sur le bord droit du couloir où un alien va apparaître (≈ 2 s avant), bande rouge + chevron « ‹ »
+ * qui clignotent de plus en plus fort. Lecture seule (src/game/arrivals.ts) : ne change ni la partie ni le score.
+ */
+function drawArrivalWarnings(canvas: SkCanvas, s: GameState, v: BoardView, now: number, k: number): void {
+  if (arrivals.length !== v.lanes) arrivals = new Float32Array(v.lanes)
+  if (upcomingSpawnLanes(s, arrivals) === 0) return
+  const p = getPaints()
+  const sh = getShapes()
+  const zone = Math.max(v.span - v.cols, 0.3)
+  const blink = 0.5 + 0.5 * Math.sin((now / F.arrivalBlinkMs) * TAU)
+  p.line.setStrokeWidth(F.arrivalStrokePx * k)
+  for (let lane = 0; lane < v.lanes; lane++) {
+    const w = arrivals[lane]
+    if (w <= 0) continue
+    const a = F.arrivalAlpha * (0.35 + 0.65 * w) * (0.55 + 0.45 * blink)
+    fillShape(canvas, sh.unitRect, v.cols, lane + 0.08, zone, 0.84, 'baseLine', a * 0.35)
+    // chevron pointé vers la base (gauche)
+    const cx = v.cols + zone * 0.35
+    const h = 0.22
+    setPaint(p.line, 'baseLine', a)
+    canvas.drawLine(cx + h * 0.8, lane + 0.5 - h, cx, lane + 0.5, p.line)
+    canvas.drawLine(cx, lane + 0.5, cx + h * 0.8, lane + 0.5 + h, p.line)
+  }
 }
 
 /** Cases libres : pastilles pulsées (vert = on peut poser maintenant, rouge = énergie ou recharge insuffisante). */

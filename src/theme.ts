@@ -257,6 +257,10 @@ export const sizes = {
       bossAuraAlpha: 0.35,
       ghostAlpha: 0.2,
       ghostPulseMs: 700,
+      // alerte d'arrivée (bord droit du couloir, ~2 s avant l'apparition d'un alien ; visuel seul)
+      arrivalAlpha: 0.95,
+      arrivalBlinkMs: 320,
+      arrivalStrokePx: 3,
     },
     /** Durée max d'une frame pour le pas de simulation (après une mise en arrière-plan). */
     maxFrameMs: 250,
