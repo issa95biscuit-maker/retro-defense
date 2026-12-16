@@ -5,7 +5,7 @@ import { useMobileWallet } from '@wallet-ui/react-native-web3js'
 import { colors, fonts, sizes, space } from '@/src/theme'
 import { fetchDailyLevel, fmtPct, PROXY_URL } from '@/src/api/proxy'
 import { setDailyLevel } from '@/src/api/session'
-import { levelLabels } from '@/src/game/view'
+import { levelLabels, waveCountLabel } from '@/src/game/view'
 import { CoinGeckoAttribution, Disclaimer } from '@/components/legal'
 import { HeroArt } from '@/components/hero-art'
 import { NeonButton } from '@/components/neon-button'
@@ -245,7 +245,7 @@ function DailyCard({ level }: { level: DailyLevel }) {
               style={[styles.chip, { borderColor: ac }]}
             >
               <Text style={styles.chipHead}>
-                V{i + 1} <Text style={{ color: ac }}>{ALIEN_FR[w?.alienType ?? ''] ?? 'N/D'}</Text> ×{w?.count ?? 'n/d'}
+                V{i + 1} <Text style={{ color: ac }}>{ALIEN_FR[w?.alienType ?? ''] ?? 'N/D'}</Text> ×{waveCountLabel(w?.alienType, w?.count)}
               </Text>
               <Text
                 style={[

@@ -103,6 +103,8 @@ export interface GameConfig {
     /** Robot bonuses are clamped to [0, maxBonusPct]. */
     maxBonusPct: number
     maxCountPerGroup: number
+    /** Cap for a Tank group (difficulty curve: no wall of tanks). */
+    maxTanksPerGroup: number
     maxHpPerAlien: number
   }
   /** Lasers only shoot aliens already inside the grid (x <= grid.cols). */

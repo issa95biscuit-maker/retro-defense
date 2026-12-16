@@ -745,3 +745,19 @@ describe('cloneState (copie profonde à la main, appelée à chaque frame)', () 
     expect(cloneState(s).level.boss).toBeNull()
   })
 })
+
+describe('courbe de difficulté : plafond de Tanks par vague', () => {
+  test('normalizeLevel plafonne un groupe de Tanks à maxTanksPerGroup, pas les autres types', () => {
+    const lvl = normalizeLevel({
+      waves: [
+        { aliens: [{ type: 'tank', hp: 300, count: 12 }] },
+        { aliens: [{ type: 'rapide', hp: 100, count: 12 }] },
+        { aliens: [{ type: 'tank', hp: 300, count: 3 }] },
+      ],
+    })
+    expect(lvl.waves[0].aliens[0].count).toBe(GAME_CONFIG.waves.maxTanksPerGroup)
+    expect(lvl.waves[1].aliens[0].count).toBe(12)
+    expect(lvl.waves[2].aliens[0].count).toBe(3)
+    expect(normalizeLevel(lvl)).toEqual(lvl) // idempotent
+  })
+})

@@ -57,6 +57,20 @@ export function levelLabels(level: DailyLevel | null): LevelLabels {
 }
 
 /** Graine déterministe à partir de la date (FNV-1a 32 bits) : même niveau => mêmes couloirs pour tous. */
+/**
+ * Nombre d'aliens affiché sur l'accueil pour une vague du proxy : le même que celui que le moteur fera
+ * réellement apparaître (Tanks plafonnés à `maxTanksPerGroup`). Donnée absente → « n/d », jamais 0.
+ */
+export function waveCountLabel(
+  alienType: string | null | undefined,
+  count: number | null | undefined,
+  cfg: GameConfig = GAME_CONFIG,
+): string {
+  if (typeof count !== 'number' || !Number.isFinite(count)) return 'n/d'
+  const n = Math.max(Math.floor(count), 0)
+  return String(alienType === 'tank' ? Math.min(n, cfg.waves.maxTanksPerGroup) : n)
+}
+
 export function dateSeed(date: string | null | undefined): number {
   const s = date ?? 'training'
   let h = 0x811c9dc5

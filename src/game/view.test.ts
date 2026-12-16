@@ -20,6 +20,7 @@ import {
   speedButtonLabel,
   speedButtonPulse,
   tokenLabel,
+  waveCountLabel,
 } from './view'
 import { QUIET, EMPTY_LEVEL } from './test-helpers'
 
@@ -331,5 +332,19 @@ describe('defeatTip', () => {
     const before = computeScore(s)
     defeatTip(s)
     expect(computeScore(s)).toBe(before)
+  })
+})
+
+describe('waveCountLabel (accueil, courbe de difficulté)', () => {
+  it('Tanks plafonnés comme dans le moteur, autres types inchangés', () => {
+    expect(waveCountLabel('tank', 12)).toBe(String(GAME_CONFIG.waves.maxTanksPerGroup))
+    expect(waveCountLabel('tank', 5)).toBe('5')
+    expect(waveCountLabel('rapide', 12)).toBe('12')
+    expect(waveCountLabel('volant', 6)).toBe('6')
+  })
+  it('donnée absente : « n/d », jamais 0', () => {
+    expect(waveCountLabel('tank', null)).toBe('n/d')
+    expect(waveCountLabel(undefined, undefined)).toBe('n/d')
+    expect(waveCountLabel('rapide', Number.NaN)).toBe('n/d')
   })
 })

@@ -32,6 +32,8 @@ export const HP_MULT_CAP = 2;
 export const BASE_COUNT = 4;
 export const VOLUME_PER_ALIEN = 5_000_000;
 export const MAX_COUNT = 10;
+/** Plafond propre aux Tanks (lents et costauds) : évite un mur de Tanks. Aligné avec GAME_CONFIG.waves.maxTanksPerGroup. */
+export const TANK_MAX_COUNT = 8;
 
 /** Les 3 plus fortes hausses renforcent ces robots, dans cet ordre. */
 export const BUFFED_ROBOTS = ['generateur', 'laser', 'bouclier'] as const;

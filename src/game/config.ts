@@ -42,6 +42,8 @@ export const GAME_CONFIG: GameConfig = {
     bossSpawnDelaySec: 8,
     maxBonusPct: 50,
     maxCountPerGroup: 50,
+    // Courbe de difficulté : au plus 8 Tanks par vague (évite le mur de 10 Tanks à 600 PV d'un jour de krach).
+    maxTanksPerGroup: 8,
     maxHpPerAlien: 100000,
   },
 
