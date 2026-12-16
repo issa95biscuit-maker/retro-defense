@@ -142,12 +142,14 @@ export const sizes = {
 
   /** Écran de jeu (paysage). */
   game: {
-    topBarHeight: 44,
+    topBarHeight: 48,
     hudWidth: 132,
     paletteItemHeight: 64,
     /** Pictogramme du robot dans la palette (px), dessiné avec les mêmes formes que sur la grille. */
     paletteIconSize: 22,
-    smallButtonHeight: 34,
+    /** Petits boutons du jeu : 40 px visibles + 6 px de zone tactile autour = 52 dp (≥ 48 conseillés). */
+    smallButtonHeight: 40,
+    smallButtonHitSlop: 6,
     smallButtonMinWidth: 56,
     /** Marge à droite de la grille (en cases) pour voir les aliens arriver (spawn à x = 9,5). */
     spawnMarginCells: 0.75,
