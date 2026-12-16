@@ -21,6 +21,8 @@ export interface Hud {
   hint: boolean
   /** Le bouton de vitesse pulse pour se faire remarquer (attente de la 1re vague). */
   speedPulse: boolean
+  /** Aliens encore à vaincre dans les vagues lancées : sur le terrain + pas encore apparus (boss compris). */
+  aliensLeft: number
 }
 
 const cd = (s: GameState, t: RobotType) => Math.ceil(cooldownRemainingMs(s, t) / 100)
@@ -29,6 +31,9 @@ const hasBoss = (s: GameState) => {
   for (const a of s.aliens) if (a.type === 'boss') return true
   return false
 }
+
+/** Aliens restants des vagues déjà lancées (sur le terrain + en attente d'apparition). Lecture seule. */
+export const aliensLeft = (s: GameState): number => s.aliens.length + s.pending.length
 
 export function snapshot(s: GameState, cockpitUsed: boolean, speedUsed: boolean): Hud {
   return {
@@ -46,6 +51,7 @@ export function snapshot(s: GameState, cockpitUsed: boolean, speedUsed: boolean)
     bossOnField: hasBoss(s),
     hint: needsPlacementHint(s),
     speedPulse: speedButtonPulse(s, speedUsed),
+    aliensLeft: aliensLeft(s),
   }
 }
 
@@ -66,6 +72,7 @@ export function hudKey(h: Hud): string {
     h.bossOnField,
     h.hint,
     h.speedPulse,
+    h.aliensLeft,
   ].join('|')
 }
 
@@ -103,6 +110,8 @@ export function hudKeyFor(s: GameState, cockpitUsed: boolean, speedUsed: boolean
     '|' +
     needsPlacementHint(s) +
     '|' +
-    speedButtonPulse(s, speedUsed)
+    speedButtonPulse(s, speedUsed) +
+    '|' +
+    aliensLeft(s)
   )
 }

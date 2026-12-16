@@ -523,6 +523,12 @@ function GameView({ setup }: { setup: Setup }) {
           <Text style={styles.dimSmall} numberOfLines={1}>
             {setup.mode === 'daily' ? `Niveau du jour ${setup.daily?.date ?? 'n/d'}` : 'Entraînement'} · Score{' '}
             {hud.score} · {hud.kills} éliminés
+            {hud.wave > 0 && hud.aliensLeft > 0 ? (
+              <Text style={styles.aliensLeft} accessibilityLabel={`${hud.aliensLeft} aliens restants`}>
+                {' · 👾 '}
+                {hud.aliensLeft}
+              </Text>
+            ) : null}
           </Text>
         </View>
         <NeonButton
@@ -684,6 +690,7 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.panelBorder,
   },
   waveBox: { flex: 1 },
+  aliensLeft: { color: colors.danger, fontWeight: '700' },
   waveText: { color: colors.text, fontFamily: fonts.pixel, fontSize: sizes.pixel.sm },
   body: { flex: 1, flexDirection: 'row' },
   hud: { width: G.hudWidth, paddingHorizontal: sizes.gap, gap: sizes.gap / 2 },
