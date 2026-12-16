@@ -1,0 +1,108 @@
+import { GAME_CONFIG } from './config'
+import { cooldownRemainingMs } from './engine'
+import type { GameState, RobotType } from './types'
+import { cockpitAvailable, needsPlacementHint, speedButtonPulse } from './view'
+
+/** Données affichées par le HUD de l'écran de jeu (copie légère de l'état, recréée seulement quand elle change). */
+export interface Hud {
+  energy: number
+  score: number
+  kills: number
+  wave: number
+  totalWaves: number
+  nextWaveSec: number
+  paused: boolean
+  speed: number
+  status: GameState['status']
+  cooldown: Record<RobotType, number> // dixièmes de seconde restants
+  cockpitReady: boolean
+  bossOnField: boolean
+  /** Aucun robot posé : on affiche l'aide du premier placement. */
+  hint: boolean
+  /** Le bouton de vitesse pulse pour se faire remarquer (attente de la 1re vague). */
+  speedPulse: boolean
+}
+
+const cd = (s: GameState, t: RobotType) => Math.ceil(cooldownRemainingMs(s, t) / 100)
+const nextWave = (s: GameState) => Math.max(Math.ceil((s.nextWaveTick - s.tick) / GAME_CONFIG.tickRate), 0)
+const hasBoss = (s: GameState) => {
+  for (const a of s.aliens) if (a.type === 'boss') return true
+  return false
+}
+
+export function snapshot(s: GameState, cockpitUsed: boolean, speedUsed: boolean): Hud {
+  return {
+    energy: s.energy,
+    score: s.score,
+    kills: s.kills,
+    wave: s.wavesStarted,
+    totalWaves: s.level.waves.length,
+    nextWaveSec: nextWave(s),
+    paused: s.paused,
+    speed: s.speed,
+    status: s.status,
+    cooldown: { generator: cd(s, 'generator'), laser: cd(s, 'laser'), shield: cd(s, 'shield') },
+    cockpitReady: cockpitAvailable(s, cockpitUsed),
+    bossOnField: hasBoss(s),
+    hint: needsPlacementHint(s),
+    speedPulse: speedButtonPulse(s, speedUsed),
+  }
+}
+
+/** Clé de changement du HUD, calculée à partir d'un Hud déjà construit. */
+export function hudKey(h: Hud): string {
+  return [
+    h.energy,
+    h.score,
+    h.wave,
+    h.wave === 0 || h.wave >= h.totalWaves ? h.nextWaveSec : 0,
+    h.paused,
+    h.speed,
+    h.status,
+    h.cooldown.generator,
+    h.cooldown.laser,
+    h.cooldown.shield,
+    h.cockpitReady,
+    h.bossOnField,
+    h.hint,
+    h.speedPulse,
+  ].join('|')
+}
+
+/**
+ * Même clé que hudKey(snapshot(s, …)), sans créer d'objet ni de tableau : appelée à chaque image,
+ * le Hud n'est construit que si la clé change.
+ */
+export function hudKeyFor(s: GameState, cockpitUsed: boolean, speedUsed: boolean): string {
+  const w = s.wavesStarted
+  const n = w === 0 || w >= s.level.waves.length ? nextWave(s) : 0
+  return (
+    s.energy +
+    '|' +
+    s.score +
+    '|' +
+    w +
+    '|' +
+    n +
+    '|' +
+    s.paused +
+    '|' +
+    s.speed +
+    '|' +
+    s.status +
+    '|' +
+    cd(s, 'generator') +
+    '|' +
+    cd(s, 'laser') +
+    '|' +
+    cd(s, 'shield') +
+    '|' +
+    cockpitAvailable(s, cockpitUsed) +
+    '|' +
+    hasBoss(s) +
+    '|' +
+    needsPlacementHint(s) +
+    '|' +
+    speedButtonPulse(s, speedUsed)
+  )
+}

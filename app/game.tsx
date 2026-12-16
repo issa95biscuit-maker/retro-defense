@@ -11,17 +11,9 @@ import { fetchDailyLevel } from '@/src/api/proxy'
 import { getDailyLevel, setDailyLevel } from '@/src/api/session'
 import { applyCockpitResult, type CockpitResult } from '@/src/game/cockpit'
 import { GAME_CONFIG } from '@/src/game/config'
-import {
-  cooldownRemainingMs,
-  createGame,
-  placeRobot,
-  recycleRobot,
-  robotAt,
-  setPaused,
-  setSpeed,
-  step,
-} from '@/src/game/engine'
+import { createGame, placeRobot, recycleRobot, robotAt, setPaused, setSpeed, step } from '@/src/game/engine'
 import { fromDailyLevel } from '@/src/game/fromDailyLevel'
+import { hudKeyFor, snapshot, type Hud } from '@/src/game/hud'
 import type { DailyLevel } from '@/src/game/level-types'
 import { TRAINING_LEVEL } from '@/src/game/levels'
 import type { GameEvent, GameState, RobotType } from '@/src/game/types'
@@ -31,11 +23,9 @@ import {
   cockpitAvailable,
   dateSeed,
   levelLabels,
-  needsPlacementHint,
   newLaserLocks,
   placementHint,
   speedButtonLabel,
-  speedButtonPulse,
   ROBOT_NAMES,
   type LevelLabels,
   type TokenLabel,
@@ -146,67 +136,6 @@ export default function GameScreen() {
     )
   }
   return <GameView key={(params.run ?? '') + setup.mode} setup={setup} />
-}
-
-interface Hud {
-  energy: number
-  score: number
-  kills: number
-  wave: number
-  totalWaves: number
-  nextWaveSec: number
-  paused: boolean
-  speed: number
-  status: GameState['status']
-  cooldown: Record<RobotType, number> // dixièmes de seconde restants
-  cockpitReady: boolean
-  bossOnField: boolean
-  /** Aucun robot posé : on affiche l'aide du premier placement. */
-  hint: boolean
-  /** Le bouton de vitesse pulse pour se faire remarquer (attente de la 1re vague). */
-  speedPulse: boolean
-}
-
-function snapshot(s: GameState, cockpitUsed: boolean, speedUsed: boolean): Hud {
-  return {
-    energy: s.energy,
-    score: s.score,
-    kills: s.kills,
-    wave: s.wavesStarted,
-    totalWaves: s.level.waves.length,
-    nextWaveSec: Math.max(Math.ceil((s.nextWaveTick - s.tick) / GAME_CONFIG.tickRate), 0),
-    paused: s.paused,
-    speed: s.speed,
-    status: s.status,
-    cooldown: {
-      generator: Math.ceil(cooldownRemainingMs(s, 'generator') / 100),
-      laser: Math.ceil(cooldownRemainingMs(s, 'laser') / 100),
-      shield: Math.ceil(cooldownRemainingMs(s, 'shield') / 100),
-    },
-    cockpitReady: cockpitAvailable(s, cockpitUsed),
-    bossOnField: s.aliens.some((a) => a.type === 'boss'),
-    hint: needsPlacementHint(s),
-    speedPulse: speedButtonPulse(s, speedUsed),
-  }
-}
-
-function hudKey(h: Hud): string {
-  return [
-    h.energy,
-    h.score,
-    h.wave,
-    h.wave === 0 || h.wave >= h.totalWaves ? h.nextWaveSec : 0,
-    h.paused,
-    h.speed,
-    h.status,
-    h.cooldown.generator,
-    h.cooldown.laser,
-    h.cooldown.shield,
-    h.cockpitReady,
-    h.bossOnField,
-    h.hint,
-    h.speedPulse,
-  ].join('|')
 }
 
 function GameView({ setup }: { setup: Setup }) {
@@ -424,11 +353,10 @@ function GameView({ setup }: { setup: Setup }) {
           )
         }
       }
-      const h = snapshot(s, cockpitUsedRef.current, speedUsedRef.current)
-      const k = hudKey(h)
+      const k = hudKeyFor(s, cockpitUsedRef.current, speedUsedRef.current)
       if (k !== key) {
         key = k
-        setHud(h)
+        setHud(snapshot(s, cockpitUsedRef.current, speedUsedRef.current))
       }
       raf = requestAnimationFrame(frame)
     }
