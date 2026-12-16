@@ -101,7 +101,7 @@ export default function GameScreen() {
       if (!alive) return
       setSetup(
         d
-          ? { mode: 'daily', daily: d, notice: d.stale ? 'Données d’hier (CoinGecko indisponible)' : null }
+          ? { mode: 'daily', daily: d, notice: d.stale ? 'Données d’hier : source indisponible' : null }
           : { mode: 'training', daily: null, notice: 'Données de marché indisponibles : Entraînement' },
       )
     }

@@ -27,6 +27,7 @@ export default function RootLayout() {
         <Stack.Screen name="results" />
         <Stack.Screen name="leaderboard" />
         <Stack.Screen name="settings" />
+        <Stack.Screen name="help" />
       </Stack>
       <StatusBar style="light" hidden />
     </AppProviders>

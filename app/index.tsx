@@ -15,6 +15,7 @@ import { useTilt } from '@/components/use-tilt'
 import Animated, { FlipInXUp, FlipInYLeft, useAnimatedStyle } from 'react-native-reanimated'
 import { getSettings } from '@/src/settings'
 import { loadFirstRun } from '@/src/best'
+import { loadShouldAutoShowHelp } from '@/src/help'
 import { Screen } from '@/components/screen'
 import { StateView } from '@/components/state-view'
 import type { DailyLevel, LevelResult } from '@/src/game/level-types'
@@ -58,6 +59,16 @@ export default function HomeScreen() {
       }
     }, []),
   )
+  // Aide « Comment jouer » ouverte automatiquement une seule fois (l'écran d'aide pose le drapeau)
+  useEffect(() => {
+    let alive = true
+    void loadShouldAutoShowHelp().then((v) => {
+      if (alive && v) router.push('/help')
+    })
+    return () => {
+      alive = false
+    }
+  }, [router])
   const reload = useCallback(() => {
     setLevel(null)
     void fetchDailyLevel().then((r) => {
@@ -164,6 +175,13 @@ export default function HomeScreen() {
           <NeonButton
             small
             variant="ghost"
+            title="? COMMENT JOUER"
+            accessibilityLabel="Comment jouer"
+            onPress={() => router.push('/help')}
+          />
+          <NeonButton
+            small
+            variant="ghost"
             title={account ? 'DÉCONNECTER ' + short(account.address.toString()) : 'CONNECTER LE WALLET'}
             accessibilityLabel={account ? 'Déconnecter le wallet' : 'Connecter le wallet'}
             onPress={() => void onConnect()}
@@ -261,7 +279,7 @@ function DailyCard({ level }: { level: DailyLevel }) {
       <Text style={styles.dim}>
         {level.date} (UTC) · données {level.dataTimestamp ? level.dataTimestamp.slice(0, 16).replace('T', ' ') : 'n/d'}
       </Text>
-      {level.stale ? <Text style={{ color: colors.warn }}>Données d’hier (CoinGecko indisponible)</Text> : null}
+      {level.stale ? <Text style={{ color: colors.warn }}>Données d’hier : source indisponible</Text> : null}
     </View>
   )
 }
