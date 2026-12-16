@@ -151,6 +151,13 @@ const sfx = {
   click(b) {
     tone(b, 0, 0.025, 1800, 0.5, 'square', { duty: 0.25, a: 0.001, r: 0.01 })
   },
+  // tintement doux du générateur (+25 ⚡) : deux notes aiguës montantes (mi 6 → la 6), sans bruit
+  // (n'utilise pas noise() : les autres fichiers et la musique restent identiques octet pour octet)
+  energy(b) {
+    tone(b, 0, 0.06, midi(88), 0.45, 'tri', { a: 0.002, r: 0.03 })
+    tone(b, 0.05, 0.09, midi(93), 0.5, 'tri', { a: 0.002, r: 0.06 })
+    tone(b, 0.05, 0.09, midi(105), 0.08, 'sine', { a: 0.002, r: 0.06 })
+  },
 }
 const SFX_LEN = {
   shoot: 0.1,
@@ -163,6 +170,7 @@ const SFX_LEN = {
   victory: 1.25,
   defeat: 1.2,
   click: 0.03,
+  energy: 0.15,
 }
 
 /** Boucle musicale : la mineur, 120 BPM, Am F C G × 4 + Am E (18 mesures = 36 s). */

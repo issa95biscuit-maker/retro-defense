@@ -240,6 +240,7 @@ function GameView({ setup }: { setup: Setup }) {
             break
           case 'produced':
             spawnPopup(e.col + 0.5, e.lane + 0.2, '+' + e.amount, 'gold', now, G.fx.producedPopupFont)
+            playSfx('energy')
             break
           case 'robotDestroyed':
             haptic.robotDestroyed()
