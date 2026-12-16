@@ -13,6 +13,7 @@ import {
   laserTarget,
   levelLabels,
   needsPlacementHint,
+  newAlienDamageSteps,
   newLaserLocks,
   placementHint,
   scoreBreakdown,
@@ -213,6 +214,28 @@ describe('newLaserLocks', () => {
     expect(newLaserLocks(s, prev, QUIET)).toBe(1)
     s = { ...s, aliens: [] }
     expect(newLaserLocks(s, prev, QUIET)).toBe(0)
+    expect(prev.size).toBe(0)
+  })
+})
+
+describe('newAlienDamageSteps', () => {
+  it('compte un impact par quart de vie perdu, sans jamais modifier l\'état', () => {
+    let s = createGame(EMPTY_LEVEL, 1, QUIET)
+    s = addAlien(s, { type: 'fast', lane: 2, x: 5 }, QUIET)
+    const prev = new Map<number, number>()
+    const a = s.aliens[0]
+    const at = (hp: number) => ({ ...s, aliens: [{ ...a, hp }] })
+    expect(newAlienDamageSteps(at(a.maxHp), prev)).toBe(0)
+    expect(newAlienDamageSteps(at(a.maxHp * 0.9), prev)).toBe(0)
+    expect(newAlienDamageSteps(at(a.maxHp * 0.7), prev)).toBe(1)
+    expect(newAlienDamageSteps(at(a.maxHp * 0.6), prev)).toBe(0)
+    expect(newAlienDamageSteps(at(a.maxHp * 0.1), prev)).toBe(1)
+    expect(newAlienDamageSteps(at(a.maxHp * 0.01), prev)).toBe(0)
+    const frozen = at(a.maxHp * 0.5)
+    const before = JSON.stringify(frozen)
+    newAlienDamageSteps(frozen, prev)
+    expect(JSON.stringify(frozen)).toBe(before)
+    expect(newAlienDamageSteps({ ...s, aliens: [] }, prev)).toBe(0)
     expect(prev.size).toBe(0)
   })
 })

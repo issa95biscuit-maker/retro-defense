@@ -165,6 +165,12 @@ const sfx = {
     tone(b, 0, 0.06, (t) => 130 * Math.exp(-t * 20) + 50, 0.5, 'tri', { a: 0.001, r: 0.03 })
     tone(b, 0.06, 0.05, midi(79), 0.3, 'square', { duty: 0.25, a: 0.002, r: 0.03 })
   },
+  // impact du laser sur un alien qui survit (chaque quart de vie perdu) : « tic » métallique très court,
+  // pitch descendant ; sans bruit (n'utilise pas noise() : autres fichiers inchangés)
+  impact(b) {
+    tone(b, 0, 0.035, (t) => 1100 * Math.exp(-t * 40) + 300, 0.6, 'square', { duty: 0.125, a: 0.001, r: 0.02 })
+    tone(b, 0, 0.03, (t) => 520 * Math.exp(-t * 30) + 160, 0.35, 'tri', { a: 0.001, r: 0.02 })
+  },
 }
 const SFX_LEN = {
   shoot: 0.1,
@@ -179,6 +185,7 @@ const SFX_LEN = {
   click: 0.03,
   energy: 0.15,
   place: 0.12,
+  impact: 0.045,
 }
 
 /** Boucle musicale : la mineur, 120 BPM, Am F C G × 4 + Am E (18 mesures = 36 s). */

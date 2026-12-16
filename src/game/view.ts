@@ -133,6 +133,28 @@ export function newLaserLocks(state: GameState, prev: Map<number, number>, cfg: 
   return locks
 }
 
+/**
+ * Aliens encore vivants qui viennent de perdre un nouveau quart de leur vie depuis l'appel précédent
+ * (son d'impact, retour sonore seulement : ne touche jamais l'état ni le score).
+ * prev : id de l'alien -> nombre de quarts déjà perdus, mis à jour sur place (aliens disparus effacés).
+ */
+export function newAlienDamageSteps(state: GameState, prev: Map<number, number>, steps = 4): number {
+  let hits = 0
+  const seen = new Set<number>()
+  for (const a of state.aliens) {
+    seen.add(a.id)
+    if (!(a.maxHp > 0) || a.hp <= 0) continue
+    const lost = Math.min(steps - 1, Math.max(0, Math.floor((1 - a.hp / a.maxHp) * steps + 1e-9)))
+    const before = prev.get(a.id) ?? 0
+    if (lost > before) {
+      prev.set(a.id, lost)
+      hits += 1
+    }
+  }
+  for (const id of prev.keys()) if (!seen.has(id)) prev.delete(id)
+  return hits
+}
+
 /** Le Cockpit est-il disponible ? (une seule fois par partie) */
 export function cockpitAvailable(state: GameState, used: boolean): boolean {
   if (used || state.status !== 'playing') return false

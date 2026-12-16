@@ -63,4 +63,13 @@ describe('mixage des effets sonores', () => {
     expect(placed).toContain("playSfx('place')")
     expect(placed).not.toContain("playSfx('click')")
   })
+  it("l'impact du laser (alien touché sans être tué) reste très court, discret et limité à ~1 / 120 ms", () => {
+    const { seconds } = wavInfo('impact')
+    expect(seconds).toBeLessThan(0.06)
+    expect(MIX.impact.vol).toBeLessThan(MIX.shoot.vol)
+    expect(MIX.impact.vol).toBeLessThan(MIX.kill.vol)
+    expect(MIX.impact.minGapMs).toBeGreaterThanOrEqual(120)
+    const game = fs.readFileSync(path.join(__dirname, '..', '..', 'app', 'game.tsx'), 'utf8')
+    expect(game).toContain("if (newAlienDamageSteps(s, damageSteps) > 0) playSfx('impact')")
+  })
 })

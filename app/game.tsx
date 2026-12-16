@@ -23,6 +23,7 @@ import {
   cockpitAvailable,
   dateSeed,
   levelLabels,
+  newAlienDamageSteps,
   newLaserLocks,
   placementHint,
   speedButtonLabel,
@@ -320,6 +321,7 @@ function GameView({ setup }: { setup: Setup }) {
     let quality = getSettings().quality
     setFxQuality(quality)
     const laserLocks = new Map<number, number>()
+    const damageSteps = new Map<number, number>()
     const frame = () => {
       const now = performance.now()
       const dt = last < 0 ? 0 : Math.min(now - last, G.maxFrameMs)
@@ -332,6 +334,7 @@ function GameView({ setup }: { setup: Setup }) {
           stateRef.current = s
           if (r.events.length) handleEventsRef.current(r.events, now)
           if (newLaserLocks(s, laserLocks) > 0) playSfx('shoot')
+          if (newAlienDamageSteps(s, damageSteps) > 0) playSfx('impact')
           if (s.status !== 'playing') finishRef.current(s)
         }
         const l = layoutRef.current
