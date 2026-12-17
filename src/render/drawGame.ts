@@ -1,6 +1,7 @@
 import { Skia, TileMode, type SkCanvas, type SkMatrix, type SkPath, type SkShader } from '@shopify/react-native-skia'
 import { GAME_CONFIG } from '@/src/game/config'
 import { upcomingSpawnLanes } from '@/src/game/arrivals'
+import { baseThreatLanes } from '@/src/game/threat'
 import { cooldownRemainingMs } from '@/src/game/engine'
 import type { Alien, AlienType, GameState, Robot, RobotType } from '@/src/game/types'
 import { laserTarget } from '@/src/game/view'
@@ -98,6 +99,7 @@ function prepare(v: BoardView): void {
 let frameNo = 0
 let occupancy = new Uint8Array(0)
 let arrivals = new Float32Array(0)
+let threats = new Float32Array(0)
 const shake = { x: 0, y: 0 }
 const pose: CameraPose = { zoom: 1, fx: 0, fy: 0, rot: 0 }
 const P = { x: 0, y: 0, s: 0 }
@@ -232,6 +234,7 @@ function drawFloor(canvas: SkCanvas, s: GameState, v: BoardView, now: number, se
   setPaint(p.line, 'baseLine', pulse)
   canvas.drawLine(0, 0, 0, v.lanes, p.line)
   if (s.status === 'playing') drawArrivalWarnings(canvas, s, v, now, k)
+  if (s.status === 'playing') drawBaseThreats(canvas, s, v, now, k)
   if (selected && s.status === 'playing') drawPlacementGhosts(canvas, s, v, now, selected)
   canvas.restore()
 }
@@ -259,6 +262,28 @@ function drawArrivalWarnings(canvas: SkCanvas, s: GameState, v: BoardView, now: 
     setPaint(p.line, 'baseLine', a)
     canvas.drawLine(cx + h * 0.8, lane + 0.5 - h, cx, lane + 0.5, p.line)
     canvas.drawLine(cx, lane + 0.5, cx + h * 0.8, lane + 0.5 + h, p.line)
+  }
+}
+
+/**
+ * Alerte « base menacée » : quand un alien arrive à moins de 2 cases de la ligne de défense, le bout gauche de son couloir
+ * clignote en rouge (bande + ligne épaissie), de plus en plus fort à mesure qu'il approche. Lecture seule
+ * (src/game/threat.ts) : ne change ni la partie ni le score.
+ */
+function drawBaseThreats(canvas: SkCanvas, s: GameState, v: BoardView, now: number, k: number): void {
+  if (threats.length !== v.lanes) threats = new Float32Array(v.lanes)
+  if (baseThreatLanes(s, threats, F.threatCells) === 0) return
+  const p = getPaints()
+  const sh = getShapes()
+  const blink = 0.5 + 0.5 * Math.sin((now / F.threatBlinkMs) * TAU)
+  p.line.setStrokeWidth(G.baseLineWidth * F.threatLineMul * k)
+  for (let lane = 0; lane < v.lanes; lane++) {
+    const w = threats[lane]
+    if (w <= 0) continue
+    const a = F.threatAlpha * (0.4 + 0.6 * w) * (0.5 + 0.5 * blink)
+    fillShape(canvas, sh.unitRect, 0, lane + 0.04, F.threatBandCells, 0.92, 'baseLine', a * 0.4)
+    setPaint(p.line, 'baseLine', a)
+    canvas.drawLine(0, lane + 0.04, 0, lane + 0.96, p.line)
   }
 }
 

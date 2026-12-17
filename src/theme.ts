@@ -262,6 +262,12 @@ export const sizes = {
       arrivalAlpha: 0.95,
       arrivalBlinkMs: 320,
       arrivalStrokePx: 3,
+      // alerte « base menacée » (bord gauche du couloir quand un alien est à moins de 2 cases ; visuel seul)
+      threatCells: 2,
+      threatAlpha: 0.9,
+      threatBlinkMs: 220,
+      threatBandCells: 0.45,
+      threatLineMul: 2.5,
     },
     /** Durée max d'une frame pour le pas de simulation (après une mise en arrière-plan). */
     maxFrameMs: 250,
