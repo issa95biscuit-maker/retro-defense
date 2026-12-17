@@ -1,7 +1,18 @@
 import { describe, expect, it } from '@jest/globals'
 import { addAlien, createGame, placeRobot, setPaused, setSpeed, stepTicks } from './engine'
 import { TRAINING_LEVEL } from './levels'
-import { aliensLeft, hudKey, hudKeyFor, snapshot, waveCleared, waveTitle, type Hud } from './hud'
+import {
+  aliensLeft,
+  hudKey,
+  hudKeyFor,
+  newlyReady,
+  readyRobots,
+  snapshot,
+  waveCleared,
+  waveTitle,
+  type Hud,
+} from './hud'
+import { GAME_CONFIG } from './config'
 import type { GameState } from './types'
 
 const same = (s: GameState) => {
@@ -80,5 +91,25 @@ describe('waveCleared / waveTitle', () => {
     expect(snapshot(later, false, false).nextWaveSec).toBe(a.nextWaveSec - 1)
     expect(hudKeyFor(later, false, false)).not.toBe(hudKeyFor(s, false, false))
     same(later)
+  })
+})
+
+describe('readyRobots / newlyReady', () => {
+  it('un robot est prêt avec assez d énergie et sans recharge ; seul le passage non prêt → prêt est signalé', () => {
+    const g = createGame(TRAINING_LEVEL)
+    const base = snapshot(g, false, false)
+    const cost = GAME_CONFIG.robots.laser.cost
+    const poor: Hud = { ...base, energy: cost - 1, cooldown: { generator: 0, laser: 0, shield: 0 } }
+    const rich: Hud = { ...poor, energy: cost }
+    const cooling: Hud = { ...rich, cooldown: { ...rich.cooldown, laser: 5 } }
+    expect(readyRobots(poor).laser).toBe(false)
+    expect(readyRobots(rich).laser).toBe(true)
+    expect(readyRobots(cooling).laser).toBe(false)
+    expect(newlyReady(readyRobots(poor), readyRobots(rich), 'playing')).toContain('laser')
+    expect(newlyReady(readyRobots(cooling), readyRobots(rich), 'playing')).toEqual(['laser'])
+    expect(newlyReady(readyRobots(rich), readyRobots(rich), 'playing')).toEqual([])
+    expect(newlyReady(readyRobots(rich), readyRobots(poor), 'playing')).toEqual([])
+    expect(newlyReady(null, readyRobots(rich), 'playing')).toEqual([])
+    expect(newlyReady(readyRobots(poor), readyRobots(rich), 'victory')).toEqual([])
   })
 })

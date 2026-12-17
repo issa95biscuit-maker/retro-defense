@@ -1,6 +1,6 @@
 import { GAME_CONFIG } from './config'
 import { cooldownRemainingMs } from './engine'
-import type { GameState, RobotType } from './types'
+import type { GameConfig, GameState, RobotType } from './types'
 import { cockpitAvailable, needsPlacementHint, speedButtonPulse } from './view'
 
 /** Données affichées par le HUD de l'écran de jeu (copie légère de l'état, recréée seulement quand elle change). */
@@ -131,4 +131,25 @@ export function hudKeyFor(s: GameState, cockpitUsed: boolean, speedUsed: boolean
     '|' +
     left
   )
+}
+
+const PALETTE: readonly RobotType[] = ['generator', 'laser', 'shield']
+
+/** Robots posables tout de suite : assez d'énergie et recharge terminée (lecture seule du HUD). */
+export function readyRobots(h: Hud, cfg: GameConfig = GAME_CONFIG): Record<RobotType, boolean> {
+  const ok = (t: RobotType) => h.energy >= cfg.robots[t].cost && h.cooldown[t] <= 0
+  return { generator: ok('generator'), laser: ok('laser'), shield: ok('shield') }
+}
+
+/**
+ * Robots qui viennent de redevenir posables (non prêt → prêt), pour faire briller leur bouton dans la palette.
+ * Rien au premier affichage (`prev` null) ni hors partie en cours. Affichage seulement : ne touche pas au jeu.
+ */
+export function newlyReady(
+  prev: Record<RobotType, boolean> | null,
+  next: Record<RobotType, boolean>,
+  status: GameState['status'],
+): RobotType[] {
+  if (!prev || status !== 'playing') return []
+  return PALETTE.filter((t) => next[t] && !prev[t])
 }

@@ -1,7 +1,16 @@
 import { createPicture } from '@shopify/react-native-skia'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AppState, BackHandler, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native'
+import {
+  Animated,
+  AppState,
+  BackHandler,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type LayoutChangeEvent,
+} from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { CoinGeckoAttribution } from '@/components/legal'
 import { NeonButton } from '@/components/neon-button'
@@ -13,7 +22,7 @@ import { applyCockpitResult, type CockpitResult } from '@/src/game/cockpit'
 import { GAME_CONFIG } from '@/src/game/config'
 import { createGame, placeRobot, recycleRobot, robotAt, setPaused, setSpeed, step } from '@/src/game/engine'
 import { fromDailyLevel } from '@/src/game/fromDailyLevel'
-import { hudKeyFor, snapshot, waveCleared, waveTitle, type Hud } from '@/src/game/hud'
+import { hudKeyFor, newlyReady, readyRobots, snapshot, waveCleared, waveTitle, type Hud } from '@/src/game/hud'
 import type { DailyLevel } from '@/src/game/level-types'
 import { TRAINING_LEVEL } from '@/src/game/levels'
 import type { GameEvent, GameState, RobotType } from '@/src/game/types'
@@ -161,6 +170,21 @@ function GameView({ setup }: { setup: Setup }) {
   const selectedRef = useRef<RobotType>('generator')
   const bannerId = useRef(0)
   const [cockpitOpen, setCockpitOpen] = useState(false)
+  // palette : éclat quand un robot redevient posable (énergie suffisante + recharge finie)
+  const [readyFlash] = useState(() => ({
+    generator: new Animated.Value(0),
+    laser: new Animated.Value(0),
+    shield: new Animated.Value(0),
+  }))
+  const prevReady = useRef<Record<RobotType, boolean> | null>(null)
+  useEffect(() => {
+    const next = readyRobots(hud)
+    for (const r of newlyReady(prevReady.current, next, hud.status)) {
+      readyFlash[r].setValue(1)
+      Animated.timing(readyFlash[r], { toValue: 0, duration: G.paletteReadyFlashMs, useNativeDriver: true }).start()
+    }
+    prevReady.current = next
+  }, [hud, readyFlash])
 
   const later = useCallback((fn: () => void, ms: number) => {
     timers.current.push(setTimeout(fn, ms))
@@ -595,8 +619,27 @@ function GameView({ setup }: { setup: Setup }) {
                   haptic.tap()
                   setSelected(r)
                 }}
-                style={[styles.item, { borderColor: sel ? colors.selected : colors[r] }, sel && styles.itemSel]}
+                style={[
+                  styles.item,
+                  { borderColor: sel ? colors.selected : colors[r] },
+                  sel && styles.itemSel,
+                  poor && { opacity: G.paletteNotReadyOpacity },
+                ]}
               >
+                <Animated.View
+                  pointerEvents="none"
+                  style={[
+                    StyleSheet.absoluteFill,
+                    {
+                      backgroundColor: colors[r],
+                      borderRadius: sizes.radius,
+                      opacity: readyFlash[r].interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [0, G.paletteReadyFlashAlpha],
+                      }),
+                    },
+                  ]}
+                />
                 <Text
                   style={[styles.itemName, { color: colors[r] }]}
                   numberOfLines={1}

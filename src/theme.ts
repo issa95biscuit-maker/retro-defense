@@ -147,6 +147,10 @@ export const sizes = {
     paletteItemHeight: 64,
     /** Pictogramme du robot dans la palette (px), dessiné avec les mêmes formes que sur la grille. */
     paletteIconSize: 22,
+    // palette : bouton qui brille quand un robot redevient posable, bouton estompé si l'énergie manque (visuel seul)
+    paletteReadyFlashMs: 450,
+    paletteReadyFlashAlpha: 0.35,
+    paletteNotReadyOpacity: 0.6,
     /** Lisibilité de la palette (passe 7) : nom du robot en police système grasse (la police pixel à 11 px
      *  ne tient pas dans les 132 px : « GÉNÉRATEUR » = 10 em), coût / bonus / aide à 13 px. */
     paletteNameFont: 12,
