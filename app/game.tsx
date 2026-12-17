@@ -14,6 +14,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { CoinGeckoAttribution } from '@/components/legal'
 import { NeonButton } from '@/components/neon-button'
+import { PaletteItem } from '@/components/palette-item'
 import { StateView } from '@/components/state-view'
 import { WaveBanner, type BannerData } from '@/components/wave-banner'
 import { fetchDailyLevel } from '@/src/api/proxy'
@@ -36,7 +37,6 @@ import {
   newLaserLocks,
   placementHint,
   speedButtonLabel,
-  ROBOT_NAMES,
   type LevelLabels,
   type TokenLabel,
   alienNameFr,
@@ -62,7 +62,6 @@ import { resetCamera, screenToCell, startCrtOff, triggerCamera } from '@/src/ren
 import { computeBoardView, projectPoint, type BoardView } from '@/src/render/projection'
 import { getSettings } from '@/src/settings'
 import { PictureCanvas, type PictureSink } from '@/src/render/PictureCanvas'
-import { RobotIcon } from '@/src/render/RobotIcon'
 import { colors, fonts, sizes, space } from '@/src/theme'
 
 const G = sizes.game
@@ -165,6 +164,10 @@ function GameView({ setup }: { setup: Setup }) {
 
   const [hud, setHud] = useState<Hud>(() => snapshot(initial, false, false))
   const [selected, setSelected] = useState<RobotType>('generator')
+  const selectRobot = useCallback((r: RobotType) => {
+    haptic.tap()
+    setSelected(r)
+  }, [])
   const [toast, setToast] = useState<string | null>(setup.notice)
   const [banner, setBanner] = useState<BannerData | null>(null)
   const selectedRef = useRef<RobotType>('generator')
@@ -603,71 +606,18 @@ function GameView({ setup }: { setup: Setup }) {
           <Text style={styles.energy} accessibilityLabel={'Énergie ' + hud.energy}>
             ⚡ {hud.energy}
           </Text>
-          {ROBOTS.map((r) => {
-            const cfg = GAME_CONFIG.robots[r]
-            const cd = hud.cooldown[r]
-            const poor = hud.energy < cfg.cost
-            const bonus = labels.robots[r]
-            const sel = selected === r
-            return (
-              <Pressable
-                key={r}
-                accessibilityRole="button"
-                accessibilityLabel={`${ROBOT_NAMES[r]}, coût ${cfg.cost} énergie${poor ? ', énergie insuffisante' : ''}${cd > 0 ? ', recharge en cours' : ''}`}
-                accessibilityState={{ selected: sel }}
-                onPress={() => {
-                  haptic.tap()
-                  setSelected(r)
-                }}
-                style={[
-                  styles.item,
-                  { borderColor: sel ? colors.selected : colors[r] },
-                  sel && styles.itemSel,
-                  poor && { opacity: G.paletteNotReadyOpacity },
-                ]}
-              >
-                <Animated.View
-                  pointerEvents="none"
-                  style={[
-                    StyleSheet.absoluteFill,
-                    {
-                      backgroundColor: colors[r],
-                      borderRadius: sizes.radius,
-                      opacity: readyFlash[r].interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [0, G.paletteReadyFlashAlpha],
-                      }),
-                    },
-                  ]}
-                />
-                <Text
-                  style={[styles.itemName, { color: colors[r] }]}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.9}
-                >
-                  {ROBOT_NAMES[r].toUpperCase()}
-                </Text>
-                <View style={styles.itemRow}>
-                  <Text style={[styles.itemCost, poor && { color: colors.danger }]}>⚡ {cfg.cost}</Text>
-                  <RobotIcon type={r} size={G.paletteIconSize} />
-                </View>
-                {bonus ? (
-                  <Text style={styles.itemBonus} numberOfLines={1}>
-                    {bonus.symbol} {bonus.pct}
-                  </Text>
-                ) : null}
-                {cd > 0 ? (
-                  <View
-                    pointerEvents="none"
-                    style={[styles.cooldown, { height: `${Math.min((cd / (cfg.cooldownSec * 10)) * 100, 100)}%` }]}
-                  >
-                    <Text style={styles.cooldownText}>{(cd / 10).toFixed(1)}</Text>
-                  </View>
-                ) : null}
-              </Pressable>
-            )
-          })}
+          {ROBOTS.map((r) => (
+            <PaletteItem
+              key={r}
+              robot={r}
+              energy={hud.energy}
+              cooldown={hud.cooldown[r]}
+              selected={selected === r}
+              bonus={labels.robots[r]}
+              flash={readyFlash[r]}
+              onSelect={selectRobot}
+            />
+          ))}
           <View style={styles.hudFooter}>
             <Text style={styles.hudHelp}>Appui long : recycler (+50 %)</Text>
             <CoinGeckoAttribution />
@@ -750,31 +700,7 @@ const styles = StyleSheet.create({
   body: { flex: 1, flexDirection: 'row' },
   hud: { width: G.hudWidth, paddingHorizontal: sizes.gap, gap: sizes.gap / 2 },
   energy: { color: colors.generator, fontFamily: fonts.pixel, fontSize: sizes.pixel.md, paddingVertical: space.xs },
-  item: {
-    height: G.paletteItemHeight,
-    borderWidth: 1,
-    borderRadius: sizes.radius,
-    backgroundColor: colors.panel,
-    paddingHorizontal: sizes.gap,
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  itemSel: { borderWidth: 2, backgroundColor: colors.selectedBg },
-  itemName: { fontSize: G.paletteNameFont, fontWeight: '800', letterSpacing: G.paletteNameLetterSpacing },
-  itemCost: { color: colors.text, fontSize: G.paletteTextFont, fontWeight: '600' },
-  itemBonus: { color: colors.up, fontSize: G.paletteTextFont },
   hudHelp: { color: colors.textDim, fontSize: G.hudHelpFont },
-  itemRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  cooldown: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: colors.cooldownMask,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cooldownText: { color: colors.text, fontFamily: fonts.pixel, fontSize: sizes.pixel.xs },
   hudFooter: { marginTop: 'auto', gap: sizes.gap / 2, paddingBottom: sizes.gap / 2 },
   canvasWrap: { flex: 1 },
   hint: {
