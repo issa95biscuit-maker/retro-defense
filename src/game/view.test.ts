@@ -21,6 +21,7 @@ import {
   speedButtonPulse,
   tokenLabel,
   waveCountLabel,
+  alienNameFr,
 } from './view'
 import { QUIET, EMPTY_LEVEL } from './test-helpers'
 
@@ -220,7 +221,7 @@ describe('newLaserLocks', () => {
 })
 
 describe('newAlienDamageSteps', () => {
-  it('compte un impact par quart de vie perdu, sans jamais modifier l\'état', () => {
+  it("compte un impact par quart de vie perdu, sans jamais modifier l'état", () => {
     let s = createGame(EMPTY_LEVEL, 1, QUIET)
     s = addAlien(s, { type: 'fast', lane: 2, x: 5 }, QUIET)
     const prev = new Map<number, number>()
@@ -346,5 +347,17 @@ describe('waveCountLabel (accueil, courbe de difficulté)', () => {
     expect(waveCountLabel('tank', null)).toBe('n/d')
     expect(waveCountLabel(undefined, undefined)).toBe('n/d')
     expect(waveCountLabel('rapide', Number.NaN)).toBe('n/d')
+  })
+})
+
+describe('alienNameFr', () => {
+  it('donne le nom français du type d alien, « n/d » si absent ou inconnu (jamais vide)', () => {
+    expect(alienNameFr('rapide')).toBe('Rapide')
+    expect(alienNameFr('tank')).toBe('Tank')
+    expect(alienNameFr('volant')).toBe('Volant')
+    expect(alienNameFr(undefined)).toBe('n/d')
+    expect(alienNameFr(null)).toBe('n/d')
+    expect(alienNameFr('inconnu')).toBe('n/d')
+    expect(alienNameFr('rapide').toUpperCase()).toBe('RAPIDE')
   })
 })

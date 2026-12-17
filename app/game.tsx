@@ -30,6 +30,7 @@ import {
   ROBOT_NAMES,
   type LevelLabels,
   type TokenLabel,
+  alienNameFr,
 } from '@/src/game/view'
 import { CockpitOverlay } from '@/src/render/CockpitOverlay'
 import { drawGame } from '@/src/render/drawGame'
@@ -57,15 +58,9 @@ import { colors, fonts, sizes, space } from '@/src/theme'
 
 const G = sizes.game
 const ROBOTS: RobotType[] = ['generator', 'laser', 'shield']
-const ROBOT_COLOR: Record<RobotType, string> = {
-  generator: colors.generator,
-  laser: colors.laser,
-  shield: colors.shield,
-}
 const focus = { x: 0, y: 0, s: 0 }
 /** Délai avant de proposer l'Entraînement si le niveau du jour tarde à arriver. */
 const LOADING_FALLBACK_MS = 3000
-const ALIEN_FR: Record<string, string> = { rapide: 'Rapide', tank: 'Tank', volant: 'Volant' }
 
 type Mode = 'daily' | 'training'
 interface Setup {
@@ -532,7 +527,7 @@ function GameView({ setup }: { setup: Setup }) {
               >
                 {'  '}
                 {waveLabel.symbol} {waveLabel.pct}
-                {waveAlien ? ' · ' + (ALIEN_FR[waveAlien] ?? waveAlien) : ''}
+                {waveAlien ? ' · ' + alienNameFr(waveAlien) : ''}
               </Text>
             ) : null}
             {hud.bossOnField ? <Text style={{ color: colors.boss }}>{'  '}BOSS</Text> : null}
@@ -600,10 +595,10 @@ function GameView({ setup }: { setup: Setup }) {
                   haptic.tap()
                   setSelected(r)
                 }}
-                style={[styles.item, { borderColor: sel ? colors.selected : ROBOT_COLOR[r] }, sel && styles.itemSel]}
+                style={[styles.item, { borderColor: sel ? colors.selected : colors[r] }, sel && styles.itemSel]}
               >
                 <Text
-                  style={[styles.itemName, { color: ROBOT_COLOR[r] }]}
+                  style={[styles.itemName, { color: colors[r] }]}
                   numberOfLines={1}
                   adjustsFontSizeToFit
                   minimumFontScale={0.9}

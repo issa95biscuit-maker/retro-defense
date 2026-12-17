@@ -5,7 +5,7 @@ import { useMobileWallet } from '@wallet-ui/react-native-web3js'
 import { colors, fonts, sizes, space } from '@/src/theme'
 import { fetchDailyLevel, fmtPct, PROXY_URL } from '@/src/api/proxy'
 import { setDailyLevel } from '@/src/api/session'
-import { levelLabels, waveCountLabel } from '@/src/game/view'
+import { alienNameFr, levelLabels, waveCountLabel } from '@/src/game/view'
 import { CoinGeckoAttribution, Disclaimer } from '@/components/legal'
 import { HeroArt } from '@/components/hero-art'
 import { NeonButton } from '@/components/neon-button'
@@ -24,7 +24,6 @@ import { formatError } from '@/utils/format-error'
 
 const short = (a: string) => `${a.slice(0, 4)}…${a.slice(-4)}`
 const ALIEN_COLOR: Record<string, string> = { rapide: colors.fast, tank: colors.tank, volant: colors.flyer }
-const ALIEN_FR: Record<string, string> = { rapide: 'RAPIDE', tank: 'TANK', volant: 'VOLANT' }
 
 export default function HomeScreen() {
   const { account, connect, disconnect, signIn } = useMobileWallet()
@@ -245,7 +244,8 @@ function DailyCard({ level }: { level: DailyLevel }) {
               style={[styles.chip, { borderColor: ac }]}
             >
               <Text style={styles.chipHead}>
-                V{i + 1} <Text style={{ color: ac }}>{ALIEN_FR[w?.alienType ?? ''] ?? 'N/D'}</Text> ×{waveCountLabel(w?.alienType, w?.count)}
+                V{i + 1} <Text style={{ color: ac }}>{alienNameFr(w?.alienType).toUpperCase()}</Text> ×
+                {waveCountLabel(w?.alienType, w?.count)}
               </Text>
               <Text
                 style={[

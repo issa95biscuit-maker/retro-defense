@@ -26,6 +26,13 @@ export interface LevelLabels {
   boss: TokenLabel | null
 }
 
+const ALIEN_NAME_FR: Record<string, string> = { rapide: 'Rapide', tank: 'Tank', volant: 'Volant' }
+
+/** Nom français d'un type d'alien du niveau du jour (« rapide » → « Rapide ») ; « n/d » si absent ou inconnu. */
+export function alienNameFr(type: string | null | undefined): string {
+  return (type && ALIEN_NAME_FR[type]) || 'n/d'
+}
+
 export const EMPTY_LABELS: LevelLabels = {
   waves: [],
   robots: { generator: null, laser: null, shield: null },
