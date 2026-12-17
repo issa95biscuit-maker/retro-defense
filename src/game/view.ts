@@ -26,6 +26,13 @@ export interface LevelLabels {
   boss: TokenLabel | null
 }
 
+const ALIEN_NAME_FR: Record<string, string> = { rapide: 'Rapide', tank: 'Tank', volant: 'Volant' }
+
+/** Nom français d'un type d'alien du niveau du jour (« rapide » → « Rapide ») ; « n/d » si absent ou inconnu. */
+export function alienNameFr(type: string | null | undefined): string {
+  return (type && ALIEN_NAME_FR[type]) || 'n/d'
+}
+
 export const EMPTY_LABELS: LevelLabels = {
   waves: [],
   robots: { generator: null, laser: null, shield: null },
@@ -37,6 +44,15 @@ export function tokenLabel(t: TokenInfo | null | undefined): TokenLabel | null {
   const v = typeof t.change24h === 'number' && Number.isFinite(t.change24h) ? t.change24h : null
   const symbol = typeof t.symbol === 'string' && t.symbol.trim() ? t.symbol.trim().toUpperCase() : 'n/d'
   return { symbol, pct: fmtPct(v), down: v === null ? null : v < 0 }
+}
+
+/**
+ * Texte « SYMBOLE ▲ +x % » : la flèche double la couleur (vert/rouge) pour les daltoniens.
+ * Pas de flèche quand la variation est inconnue (« n/d »). Affichage seul.
+ */
+export function tokenText(l: TokenLabel): string {
+  const arrow = l.down === true ? '▼ ' : l.down === false ? '▲ ' : ''
+  return l.symbol + ' ' + arrow + l.pct
 }
 
 const ROBOT_FROM_API: Record<string, RobotType> = { generateur: 'generator', laser: 'laser', bouclier: 'shield' }
@@ -57,6 +73,20 @@ export function levelLabels(level: DailyLevel | null): LevelLabels {
 }
 
 /** Graine déterministe à partir de la date (FNV-1a 32 bits) : même niveau => mêmes couloirs pour tous. */
+/**
+ * Nombre d'aliens affiché sur l'accueil pour une vague du proxy : le même que celui que le moteur fera
+ * réellement apparaître (Tanks plafonnés à `maxTanksPerGroup`). Donnée absente → « n/d », jamais 0.
+ */
+export function waveCountLabel(
+  alienType: string | null | undefined,
+  count: number | null | undefined,
+  cfg: GameConfig = GAME_CONFIG,
+): string {
+  if (typeof count !== 'number' || !Number.isFinite(count)) return 'n/d'
+  const n = Math.max(Math.floor(count), 0)
+  return String(alienType === 'tank' ? Math.min(n, cfg.waves.maxTanksPerGroup) : n)
+}
+
 export function dateSeed(date: string | null | undefined): number {
   const s = date ?? 'training'
   let h = 0x811c9dc5
@@ -112,6 +142,49 @@ export function laserTarget(state: GameState, robot: Robot, cfg: GameConfig = GA
   return target
 }
 
+/**
+ * Lasers qui viennent de verrouiller une nouvelle cible depuis l'appel précédent (son de tir, visuel seulement).
+ * prev : id du laser -> id de l'alien visé, mis à jour sur place (lasers retirés ou sans cible effacés).
+ */
+export function newLaserLocks(state: GameState, prev: Map<number, number>, cfg: GameConfig = GAME_CONFIG): number {
+  let locks = 0
+  const seen = new Set<number>()
+  for (const r of state.robots) {
+    if (r.type !== 'laser') continue
+    const t = laserTarget(state, r, cfg)
+    if (!t) continue
+    seen.add(r.id)
+    if (prev.get(r.id) !== t.id) {
+      prev.set(r.id, t.id)
+      locks += 1
+    }
+  }
+  for (const id of prev.keys()) if (!seen.has(id)) prev.delete(id)
+  return locks
+}
+
+/**
+ * Aliens encore vivants qui viennent de perdre un nouveau quart de leur vie depuis l'appel précédent
+ * (son d'impact, retour sonore seulement : ne touche jamais l'état ni le score).
+ * prev : id de l'alien -> nombre de quarts déjà perdus, mis à jour sur place (aliens disparus effacés).
+ */
+export function newAlienDamageSteps(state: GameState, prev: Map<number, number>, steps = 4): number {
+  let hits = 0
+  const seen = new Set<number>()
+  for (const a of state.aliens) {
+    seen.add(a.id)
+    if (!(a.maxHp > 0) || a.hp <= 0) continue
+    const lost = Math.min(steps - 1, Math.max(0, Math.floor((1 - a.hp / a.maxHp) * steps + 1e-9)))
+    const before = prev.get(a.id) ?? 0
+    if (lost > before) {
+      prev.set(a.id, lost)
+      hits += 1
+    }
+  }
+  for (const id of prev.keys()) if (!seen.has(id)) prev.delete(id)
+  return hits
+}
+
 /** Le Cockpit est-il disponible ? (une seule fois par partie) */
 export function cockpitAvailable(state: GameState, used: boolean): boolean {
   if (used || state.status !== 'playing') return false
@@ -136,6 +209,63 @@ export function actionFailureText(reason: string | null): string {
       return 'Partie terminée'
     default:
       return 'Action impossible'
+  }
+}
+
+/** Aide du tout début : visible tant qu'aucun robot n'est posé (le joueur comprend quoi toucher en quelques secondes). */
+export function needsPlacementHint(state: GameState): boolean {
+  return state.status === 'playing' && !state.paused && state.robots.length === 0
+}
+
+/**
+ * Le bouton de vitesse attire l'œil (pulsation) pendant l'attente de la 1re vague, une fois un robot posé :
+ * c'est le moment où il n'y a rien à faire. S'arrête dès que le joueur l'a touché une fois. Purement visuel.
+ */
+export function speedButtonPulse(state: GameState, speedUsed: boolean): boolean {
+  return (
+    !speedUsed &&
+    state.status === 'playing' &&
+    !state.paused &&
+    state.speed === 1 &&
+    state.wavesStarted === 0 &&
+    state.robots.length > 0
+  )
+}
+
+/**
+ * Conseil d'une ligne affiché sur l'écran de défaite, selon la cause probable (état final de la partie).
+ * Purement informatif : ne lit que l'état, ne change ni le score ni l'équilibre. null si pas de défaite.
+ */
+export function defeatTip(state: GameState, cfg: GameConfig = GAME_CONFIG): string | null {
+  if (state.status !== 'defeat') return null
+  const breach = state.aliens.find((a) => a.x < 0)
+  const lane = breach ? breach.lane : null
+  const onLane = (t: RobotType) => lane !== null && state.robots.some((r) => r.lane === lane && r.type === t)
+  if (!state.robots.some((r) => r.type === 'generator'))
+    return 'Pose 2 ou 3 Générateurs ⚡ dès le début : plus d’énergie, donc plus de robots.'
+  if (lane !== null && !onLane('laser'))
+    return 'Ligne ' + (lane + 1) + ' percée sans Laser : garde au moins un Laser sur chaque ligne.'
+  if (state.energy >= cfg.robots.laser.cost)
+    return 'Il te restait ' + state.energy + ' ⚡ : dépense ton énergie en robots au lieu de la garder.'
+  if (lane !== null && !onLane('shield'))
+    return 'Ajoute un Bouclier devant tes Lasers sur la ligne ' + (lane + 1) + ' pour les protéger.'
+  return 'Renforce les lignes chargées avec un 2e Laser : les vagues durcissent vite.'
+}
+
+/** Libellé du bouton de vitesse : pictogramme « avance rapide » + vitesse actuelle. */
+export function speedButtonLabel(speed: number): string {
+  return speed === 2 ? '▶▶ ×2' : '▶ ×1'
+}
+
+/** Phrase courte qui explique le robot sélectionné dans la palette. */
+export function placementHint(robot: RobotType): string {
+  switch (robot) {
+    case 'generator':
+      return 'Le Générateur produit de l’énergie ⚡'
+    case 'laser':
+      return 'Le Laser tire sur les aliens de sa ligne'
+    case 'shield':
+      return 'Le Bouclier bloque les aliens et protège les autres robots'
   }
 }
 
@@ -170,4 +300,35 @@ export function buildShareText(input: {
   parts.push('Robots contre aliens, vagues générées par le marché Solana. Data by CoinGecko.')
   parts.push('Jeu basé sur des données de marché. Pas un conseil d’achat ou de vente.')
   return parts.join(' ')
+}
+
+/**
+ * Résumé de la grille pour TalkBack (la grille Skia n'est pas lisible par les lecteurs d'écran).
+ * Une phrase par ligne : robots posés et aliens présents (le plus proche, en cases depuis la base).
+ * Lecture seule : ne touche pas à l'état du moteur ni au score.
+ */
+export function boardA11yLabel(state: GameState, cfg: GameConfig = GAME_CONFIG): string {
+  const parts: string[] = []
+  for (let lane = 0; lane < cfg.grid.lanes; lane++) {
+    const counts: Record<RobotType, number> = { generator: 0, laser: 0, shield: 0 }
+    for (const r of state.robots) if (r.lane === lane) counts[r.type]++
+    const robots = (Object.keys(counts) as RobotType[])
+      .filter((t) => counts[t] > 0)
+      .map((t) => (counts[t] > 1 ? counts[t] + ' ' + ROBOT_NAMES[t] + 's' : ROBOT_NAMES[t]))
+    let n = 0
+    let nearest = Infinity
+    for (const a of state.aliens) {
+      if (a.lane !== lane) continue
+      n++
+      nearest = Math.min(nearest, a.x)
+    }
+    const bits: string[] = []
+    bits.push(robots.length ? robots.join(', ') : 'aucun robot')
+    if (n > 0) {
+      const d = Math.max(0, Math.floor(nearest))
+      bits.push((n > 1 ? n + ' aliens' : '1 alien') + ', le plus proche à ' + d + (d > 1 ? ' cases' : ' case'))
+    }
+    parts.push('Ligne ' + (lane + 1) + ' : ' + bits.join(' ; '))
+  }
+  return 'Grille. ' + parts.join('. ') + '.'
 }

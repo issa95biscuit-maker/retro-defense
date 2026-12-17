@@ -1,0 +1,115 @@
+import { describe, expect, it } from '@jest/globals'
+import { addAlien, createGame, placeRobot, setPaused, setSpeed, stepTicks } from './engine'
+import { TRAINING_LEVEL } from './levels'
+import {
+  aliensLeft,
+  hudKey,
+  hudKeyFor,
+  newlyReady,
+  readyRobots,
+  snapshot,
+  waveCleared,
+  waveTitle,
+  type Hud,
+} from './hud'
+import { GAME_CONFIG } from './config'
+import type { GameState } from './types'
+
+const same = (s: GameState) => {
+  for (const c of [false, true])
+    for (const sp of [false, true]) expect(hudKeyFor(s, c, sp)).toBe(hudKey(snapshot(s, c, sp)))
+}
+
+describe('hudKeyFor', () => {
+  it('matches hudKey(snapshot()) through a whole game', () => {
+    let s = createGame(TRAINING_LEVEL, 7)
+    same(s)
+    s = placeRobot(s, 'generator', 0, 0).state
+    same(s)
+    s = placeRobot(s, 'laser', 2, 1).state
+    s = setSpeed(s, 2)
+    same(s)
+    for (let i = 0; i < 400 && s.status === 'playing'; i++) {
+      s = stepTicks(s, 15).state
+      same(s)
+    }
+    same(setPaused(s, true))
+  })
+  it('sees a boss on the field', () => {
+    const s = addAlien(createGame(TRAINING_LEVEL, 1), { type: 'boss', lane: 1 })
+    expect(snapshot(s, false, false).bossOnField).toBe(true)
+    same(s)
+  })
+  it('counts aliens left (field + pending), without changing the game', () => {
+    let s = createGame(TRAINING_LEVEL, 3)
+    expect(aliensLeft(s)).toBe(0)
+    const total = TRAINING_LEVEL.waves[0].aliens.reduce((n, g) => n + g.count, 0)
+    while (s.wavesStarted === 0) s = stepTicks(s, 15).state
+    expect(snapshot(s, false, false).aliensLeft).toBe(s.aliens.length + s.pending.length)
+    expect(aliensLeft(s)).toBeGreaterThanOrEqual(total)
+    const before = JSON.stringify(s)
+    aliensLeft(s)
+    expect(JSON.stringify(s)).toBe(before)
+    s = addAlien(s, { type: 'fast', lane: 0 })
+    expect(snapshot(s, false, false).aliensLeft).toBe(s.aliens.length + s.pending.length)
+    same(s)
+  })
+})
+
+describe('waveCleared / waveTitle', () => {
+  const h = (p: Partial<Hud>) => ({
+    wave: 1,
+    totalWaves: 4,
+    aliensLeft: 0,
+    status: 'playing' as const,
+    nextWaveSec: 12,
+    ...p,
+  })
+  it('counts down to the next wave once the current one is cleared', () => {
+    expect(waveCleared(h({}))).toBe(true)
+    expect(waveTitle(h({}))).toBe('VAGUE 2/4 DANS 12 S')
+  })
+  it('keeps the usual titles otherwise', () => {
+    expect(waveTitle(h({ wave: 0, nextWaveSec: 20 }))).toBe('1RE VAGUE DANS 20 S')
+    expect(waveCleared(h({ aliensLeft: 3 }))).toBe(false)
+    expect(waveTitle(h({ aliensLeft: 3 }))).toBe('VAGUE 1/4')
+    expect(waveCleared(h({ wave: 4 }))).toBe(false) // dernière vague : la victoire suit
+    expect(waveTitle(h({ wave: 4 }))).toBe('VAGUE 4/4')
+    expect(waveCleared(h({ status: 'defeat' }))).toBe(false)
+    expect(waveCleared(h({ wave: 0 }))).toBe(false)
+  })
+  it('is seen in a real game between two waves, and the HUD key ticks with the countdown', () => {
+    let s = createGame(TRAINING_LEVEL, 5)
+    while (s.wavesStarted === 0) s = stepTicks(s, 15).state
+    s = { ...s, aliens: [], pending: [] } // vague vaincue
+    const a = snapshot(s, false, false)
+    expect(waveCleared(a)).toBe(true)
+    expect(waveTitle(a)).toBe(`VAGUE 2/${TRAINING_LEVEL.waves.length} DANS ${a.nextWaveSec} S`)
+    same(s)
+    const later = stepTicks(s, 60).state
+    expect(later.wavesStarted).toBe(1) // intervalle de 25 s : la vague 2 n'est pas encore là
+    expect(snapshot(later, false, false).nextWaveSec).toBe(a.nextWaveSec - 1)
+    expect(hudKeyFor(later, false, false)).not.toBe(hudKeyFor(s, false, false))
+    same(later)
+  })
+})
+
+describe('readyRobots / newlyReady', () => {
+  it('un robot est prêt avec assez d énergie et sans recharge ; seul le passage non prêt → prêt est signalé', () => {
+    const g = createGame(TRAINING_LEVEL)
+    const base = snapshot(g, false, false)
+    const cost = GAME_CONFIG.robots.laser.cost
+    const poor: Hud = { ...base, energy: cost - 1, cooldown: { generator: 0, laser: 0, shield: 0 } }
+    const rich: Hud = { ...poor, energy: cost }
+    const cooling: Hud = { ...rich, cooldown: { ...rich.cooldown, laser: 5 } }
+    expect(readyRobots(poor).laser).toBe(false)
+    expect(readyRobots(rich).laser).toBe(true)
+    expect(readyRobots(cooling).laser).toBe(false)
+    expect(newlyReady(readyRobots(poor), readyRobots(rich), 'playing')).toContain('laser')
+    expect(newlyReady(readyRobots(cooling), readyRobots(rich), 'playing')).toEqual(['laser'])
+    expect(newlyReady(readyRobots(rich), readyRobots(rich), 'playing')).toEqual([])
+    expect(newlyReady(readyRobots(rich), readyRobots(poor), 'playing')).toEqual([])
+    expect(newlyReady(null, readyRobots(rich), 'playing')).toEqual([])
+    expect(newlyReady(readyRobots(poor), readyRobots(rich), 'victory')).toEqual([])
+  })
+})

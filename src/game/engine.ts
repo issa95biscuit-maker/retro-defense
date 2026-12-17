@@ -32,8 +32,27 @@ const CENTER = 0.5 // robot / alien center inside a cell
 
 // ------------------------------------------------------------------ helpers
 
-function cloneState(s: GameState): GameState {
-  return JSON.parse(JSON.stringify(s)) as GameState
+/**
+ * Deep copy of a GameState. step() runs on every frame (60 times per second), so this is written by hand:
+ * JSON.parse(JSON.stringify(...)) allocated a big string plus a full object graph per frame (GC pauses on
+ * mid-range Android). The result is strictly equal (toEqual) to the JSON round trip: every field of
+ * GameState is a number, string, boolean or null, or a plain array / object of those.
+ */
+export function cloneState(s: GameState): GameState {
+  const l = s.level
+  return {
+    ...s,
+    level: {
+      ...l,
+      waves: l.waves.map((w) => ({ aliens: w.aliens.map((a) => ({ ...a })) })),
+      robotBonuses: { ...l.robotBonuses },
+      boss: l.boss ? { ...l.boss } : null,
+    },
+    cooldownUntil: { ...s.cooldownUntil },
+    robots: s.robots.map((r) => ({ ...r })),
+    aliens: s.aliens.map((a) => ({ ...a })),
+    pending: s.pending.map((p) => ({ ...p })),
+  }
 }
 
 function secToTicks(sec: number, cfg: GameConfig): number {
@@ -250,7 +269,7 @@ export function stepTicks(prev: GameState, n: number, cfg: GameConfig = GAME_CON
 function runTick(state: GameState, events: GameEvent[], cfg: GameConfig): void {
   state.tick += 1
   tickEnergy(state, cfg)
-  tickGenerators(state, cfg)
+  tickGenerators(state, events, cfg)
   tickWaves(state, events, cfg)
   tickSpawns(state, events, cfg)
   tickLasers(state, events, cfg)
@@ -265,12 +284,14 @@ function tickEnergy(state: GameState, cfg: GameConfig): void {
   }
 }
 
-function tickGenerators(state: GameState, cfg: GameConfig): void {
+function tickGenerators(state: GameState, events: GameEvent[], cfg: GameConfig): void {
   const g = cfg.robots.generator
   for (const r of state.robots) {
     if (r.type !== 'generator' || state.tick < r.nextActionTick) continue
-    state.energy += Math.round(g.energyAmount * bonusFactor(state, 'generator'))
+    const amount = Math.round(g.energyAmount * bonusFactor(state, 'generator'))
+    state.energy += amount
     r.nextActionTick += secToTicks(g.intervalSec, cfg)
+    events.push({ type: 'produced', tick: state.tick, lane: r.lane, col: r.col, amount })
   }
 }
 
@@ -324,14 +345,17 @@ function tickLasers(state: GameState, events: GameEvent[], cfg: GameConfig): voi
     if (target) target.hp -= dmg
   }
   // Remove the dead after ALL lasers fired (so simultaneous lasers all count).
-  const alive: Alien[] = []
-  for (const a of state.aliens) {
+  // Compacted in place (state.aliens is this step's own clone): no new array per tick.
+  const aliens = state.aliens
+  let kept = 0
+  for (let i = 0; i < aliens.length; i++) {
+    const a = aliens[i]
     if (a.hp <= cfg.epsilon) {
       state.kills += 1
       events.push({ type: 'killed', tick: state.tick, alien: a.type, lane: a.lane, x: a.x, boss: a.type === 'boss' })
-    } else alive.push(a)
+    } else aliens[kept++] = a
   }
-  state.aliens = alive
+  aliens.length = kept
 }
 
 function touches(a: Alien, r: Robot, cfg: GameConfig): boolean {
@@ -339,26 +363,40 @@ function touches(a: Alien, r: Robot, cfg: GameConfig): boolean {
   return dx >= 0 && dx <= cfg.contactDistance
 }
 
+/**
+ * Front-most robot (highest column) of the alien's lane that it touches, ignoring robot `skipId`.
+ * One robot per cell, so the column order is total. Plain loop: no filter/sort allocation per alien per tick.
+ */
+function frontTouching(state: GameState, a: Alien, skipId: number | null, cfg: GameConfig): Robot | null {
+  let best: Robot | null = null
+  for (const r of state.robots) {
+    if (r.lane !== a.lane || r.id === skipId || !touches(a, r, cfg)) continue
+    if (!best || r.col > best.col) best = r
+  }
+  return best
+}
+
 /** The robot an alien is currently chewing (null = free to walk). Handles the flyer's one free hop. */
 function resolveBlocker(state: GameState, a: Alien, cfg: GameConfig): Robot | null {
-  const lane = state.robots.filter((r) => r.lane === a.lane).sort((p, q) => q.col - p.col)
   if (a.skippedShieldId !== null) {
-    const s = lane.find((r) => r.id === a.skippedShieldId)
+    let s: Robot | null = null
+    for (const r of state.robots) {
+      if (r.id === a.skippedShieldId && r.lane === a.lane) {
+        s = r
+        break
+      }
+    }
     if (!s || !touches(a, s, cfg)) {
       a.skippedShieldId = null
       a.skipDone = true
     }
   }
-  for (const r of lane) {
-    if (!touches(a, r, cfg)) continue
-    if (r.id === a.skippedShieldId) continue
-    if (cfg.aliens[a.type].hopsFirstShield && !a.skipDone && a.skippedShieldId === null && r.type === 'shield') {
-      a.skippedShieldId = r.id // flies over this one
-      continue
-    }
-    return r
+  const front = frontTouching(state, a, a.skippedShieldId, cfg)
+  if (front && front.type === 'shield' && cfg.aliens[a.type].hopsFirstShield && !a.skipDone && a.skippedShieldId === null) {
+    a.skippedShieldId = front.id // flies over this one, then chews whatever touches behind it
+    return frontTouching(state, a, front.id, cfg)
   }
-  return null
+  return front
 }
 
 function tickAliens(state: GameState, events: GameEvent[], cfg: GameConfig): void {

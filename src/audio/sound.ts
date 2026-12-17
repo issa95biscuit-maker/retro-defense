@@ -1,13 +1,12 @@
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio'
 import { getSettings, subscribeSettings } from '@/src/settings'
+import { MIX, type Sfx } from '@/src/audio/mix'
 
 /**
  * Son du jeu : effets chiptune (assets/audio, générés par scripts/audio/synth.js) joués par des lecteurs en pool,
  * et une boucle musicale. Respecte les réglages Son / Musique et le mode silencieux (iOS) ; ne lève jamais.
- * Mixage : fichiers normalisés à -3 dBFS, volumes relatifs ci-dessous (musique sous les effets).
+ * Mixage : fichiers normalisés à -3 dBFS, volumes relatifs dans src/audio/mix.ts (musique sous les effets).
  */
-export type Sfx = 'shoot' | 'hit' | 'kill' | 'combo' | 'wave' | 'boss' | 'cockpit' | 'victory' | 'defeat' | 'click'
-
 const SOURCES: Record<Sfx, number> = {
   shoot: require('../../assets/audio/shoot.wav'),
   hit: require('../../assets/audio/hit.wav'),
@@ -19,19 +18,9 @@ const SOURCES: Record<Sfx, number> = {
   victory: require('../../assets/audio/victory.wav'),
   defeat: require('../../assets/audio/defeat.wav'),
   click: require('../../assets/audio/click.wav'),
-}
-/** Volume relatif (0..1) et taille du pool (sons fréquents = plusieurs lecteurs). */
-const MIX: Record<Sfx, { vol: number; pool: number; minGapMs: number }> = {
-  shoot: { vol: 0.45, pool: 3, minGapMs: 60 },
-  hit: { vol: 0.55, pool: 3, minGapMs: 50 },
-  kill: { vol: 0.6, pool: 3, minGapMs: 45 },
-  combo: { vol: 0.6, pool: 1, minGapMs: 120 },
-  wave: { vol: 0.7, pool: 1, minGapMs: 300 },
-  boss: { vol: 0.85, pool: 1, minGapMs: 500 },
-  cockpit: { vol: 0.7, pool: 1, minGapMs: 300 },
-  victory: { vol: 0.8, pool: 1, minGapMs: 500 },
-  defeat: { vol: 0.8, pool: 1, minGapMs: 500 },
-  click: { vol: 0.35, pool: 2, minGapMs: 30 },
+  energy: require('../../assets/audio/energy.wav'),
+  place: require('../../assets/audio/place.wav'),
+  impact: require('../../assets/audio/impact.wav'),
 }
 const MUSIC_VOL = 0.32
 

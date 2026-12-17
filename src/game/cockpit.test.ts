@@ -9,6 +9,7 @@ import {
   activeCount,
   alienSize,
   applyCockpitResult,
+  cockpitCountdown,
   cockpitIntensity,
   cockpitResult,
   createCockpit,
@@ -353,5 +354,40 @@ describe('back to the grid', () => {
     g = applyCockpitResult(g, { points: 0, hits: 0, misses: 0, energyPenalty: 500, bossHits: 0 })
     expect(g.energy).toBe(0)
     expect(g.score).toBe(90)
+  })
+})
+
+describe('cockpitCountdown (3-2-1 final, visuel)', () => {
+  test('3, 2, 1 pendant les 3 dernières secondes seulement', () => {
+    expect(cockpitCountdown(150)).toBeNull()
+    expect(cockpitCountdown(31)).toBeNull()
+    expect(cockpitCountdown(30)).toBe(3)
+    expect(cockpitCountdown(21)).toBe(3)
+    expect(cockpitCountdown(20)).toBe(2)
+    expect(cockpitCountdown(11)).toBe(2)
+    expect(cockpitCountdown(10)).toBe(1)
+    expect(cockpitCountdown(1)).toBe(1)
+  })
+
+  test('rien à 0, en fin de session ou sur une valeur invalide', () => {
+    expect(cockpitCountdown(0)).toBeNull()
+    expect(cockpitCountdown(-5)).toBeNull()
+    expect(cockpitCountdown(15, true)).toBeNull()
+    expect(cockpitCountdown(Number.NaN)).toBeNull()
+  })
+
+  test('sur une vraie session : apparaît à 3 s de la fin, sans toucher au résultat', () => {
+    const a = createCockpit(42, { level: { waves: 5, boss: false } })
+    const b = createCockpit(42, { level: { waves: 5, boss: false } })
+    const seen: number[] = []
+    while (!a.over) {
+      stepCockpit(a, 1000 / 60)
+      stepCockpit(b, 1000 / 60)
+      const left = Math.max(Math.ceil(((a.durationTicks - a.tick) / 60) * 10), 0)
+      const c = cockpitCountdown(left, a.over)
+      if (c !== null && seen[seen.length - 1] !== c) seen.push(c)
+    }
+    expect(seen).toEqual([3, 2, 1])
+    expect(cockpitResult(a)).toEqual(cockpitResult(b))
   })
 })

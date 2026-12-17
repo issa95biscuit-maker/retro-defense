@@ -53,3 +53,34 @@ export async function recordBest(mode: BestMode, score: number): Promise<BestUpd
   }
   return { previous, best, isNew }
 }
+
+/**
+ * Premier lancement : tant qu'aucune partie d'Entraînement n'est terminée (et qu'aucun record n'existe),
+ * l'accueil met « ENTRAÎNEMENT » en bouton principal avec « Commence ici ».
+ */
+const TRAINED_KEY = 'rd:trained:v1'
+
+/** Pur : premier lancement si aucun Entraînement terminé et aucun record enregistré. */
+export function isFirstRun(trainedRaw: string | null, bestRaw: string | null): boolean {
+  if (trainedRaw === '1') return false
+  const b = parseBest(bestRaw)
+  return b.daily === null && b.training === null
+}
+
+/** Ne lève jamais : sans stockage, on considère que ce n'est pas un premier lancement (accueil habituel). */
+export async function loadFirstRun(): Promise<boolean> {
+  try {
+    const [trained, best] = await Promise.all([AsyncStorage.getItem(TRAINED_KEY), AsyncStorage.getItem(KEY)])
+    return isFirstRun(trained, best)
+  } catch {
+    return false
+  }
+}
+
+export async function markTrainingDone(): Promise<void> {
+  try {
+    await AsyncStorage.setItem(TRAINED_KEY, '1')
+  } catch {
+    // reste non persisté
+  }
+}

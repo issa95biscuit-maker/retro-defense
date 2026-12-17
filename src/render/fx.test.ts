@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it } from '@jest/globals'
+import * as fs from 'fs'
+import * as path from 'path'
 import { sizes } from '@/src/theme'
 import {
   currentStreak,
@@ -9,6 +11,7 @@ import {
   popupProgress,
   popups,
   registerKill,
+  registerRecycled,
   resetFx,
   rings,
   setFxQuality,
@@ -94,6 +97,31 @@ describe('combo et éliminations', () => {
     expect(popupProgress(popups[0], 100 + F.popupMs / 2)).toBeCloseTo(0.5, 5)
     expect(popupProgress(popups[0], 100 + F.popupMs + 1)).toBe(-1)
     expect(popups[0].active).toBe(false)
+  })
+})
+
+describe('recyclage', () => {
+  it('anneau doré, étincelles à la couleur du robot et « +N » doré au-dessus de la case', () => {
+    registerRecycled(1000, 3, 2, 25, 'generator')
+    const ring = rings.find((r) => r.active)!
+    expect(ring.color).toBe('gold')
+    expect(ring.x).toBe(3.5)
+    expect(ring.y).toBe(2.5)
+    const sparks = particles.filter((p) => p.active)
+    expect(sparks).toHaveLength(F.recycleParticles)
+    expect(sparks.every((p) => p.color === 'generator')).toBe(true)
+    const pop = popups.filter((p) => p.active)
+    expect(pop).toHaveLength(1)
+    expect(pop[0].text).toBe('+25')
+    expect(pop[0].color).toBe('gold')
+    expect(pop[0].size).toBe(F.producedPopupFont)
+    expect(streak.count).toBe(0) // pas une élimination : le combo ne bouge pas
+  })
+  it('la boucle de jeu déclenche l’effet et le tintement sur l’événement recycled', () => {
+    const game = fs.readFileSync(path.join(__dirname, '..', '..', 'app', 'game.tsx'), 'utf8')
+    const rec = game.slice(game.indexOf("case 'recycled':"), game.indexOf("case 'killed':"))
+    expect(rec).toContain('registerRecycled(now, e.col, e.lane, e.refund, e.robot)')
+    expect(rec).toContain("playSfx('energy')")
   })
 })
 

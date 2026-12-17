@@ -23,11 +23,14 @@ describe('niveau réel du jour (échantillon)', () => {
   it('sans défense : défaite', () => {
     for (const s of SEEDS) expect(simulate(real, 'none', s).status).toBe('defeat')
   })
+  it('joueur basique : gagne le niveau du jour (courbe sans mur de Tanks)', () => {
+    for (const s of SEEDS) expect(simulate(real, 'basic', s).status).toBe('victory')
+  })
   it('joueur correct : victoire, tous les aliens éliminés', () => {
     for (const s of SEEDS) {
       const r = simulate(real, 'good', s)
       expect(r.status).toBe('victory')
-      expect(r.kills).toBe(56)
+      expect(r.kills).toBe(45) // 5+5+8+6+8+5+8 : Tanks plafonnés à 8 par vague
       expect(r.score).toBeGreaterThan(2500)
     }
   })
@@ -38,6 +41,7 @@ describe('entraînement', () => {
     for (const s of SEEDS) {
       expect(simulate(TRAINING_LEVEL, 'none', s).status).toBe('defeat')
       expect(simulate(TRAINING_LEVEL, 'good', s).status).toBe('victory')
+      expect(simulate(TRAINING_LEVEL, 'basic', s).status).toBe('victory')
     }
   })
 })
@@ -50,9 +54,9 @@ describe('jour de krach synthétique (pire baisse -25 %, boss)', () => {
   it('sans défense : défaite', () => {
     for (const s of SEEDS) expect(simulate(crash, 'none', s).status).toBe('defeat')
   })
-  it('joueur correct : gagnable (au moins 2 graines sur 3), joueur basique : pas à tous les coups', () => {
+  it('joueur correct : gagnable (3 graines sur 3), joueur basique : pas à tous les coups', () => {
     const good = SEEDS.map((s) => simulate(crash, 'good', s).status)
-    expect(good.filter((x) => x === 'victory').length).toBeGreaterThanOrEqual(2)
+    expect(good.filter((x) => x === 'victory').length).toBe(3)
     const basic = SEEDS.map((s) => simulate(crash, 'basic', s).status)
     expect(basic.filter((x) => x === 'defeat').length).toBeGreaterThanOrEqual(2)
   })

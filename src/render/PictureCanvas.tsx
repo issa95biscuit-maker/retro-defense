@@ -1,15 +1,60 @@
-import { Canvas, Picture, type SkPicture } from '@shopify/react-native-skia'
+import { Canvas, Picture, SkiaPictureView, type SkPicture } from '@shopify/react-native-skia'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { StyleProp, ViewStyle } from 'react-native'
 
+import { createPicturePresenter, type PictureViewApi } from './picturePresenter'
+
 export type PictureSink = (p: SkPicture) => void
 
+const nativeApi = (): PictureViewApi | undefined => (globalThis as { SkiaViewApi?: PictureViewApi }).SkiaViewApi
+
 /**
- * Canvas Skia qui affiche la dernière SkPicture reçue. La boucle de jeu enregistre une image par frame
- * (dessin impératif, sans allocation d'éléments React) et la pousse via sinkRef : seul ce petit composant
- * est re-rendu à chaque frame, pas tout l'écran. Les anciennes images sont libérées.
+ * Vue Skia qui affiche la dernière SkPicture reçue. La boucle de jeu enregistre une image par frame
+ * (dessin impératif) et la pousse via sinkRef. Chemin normal : l'image va directement à la vue native
+ * (`SkiaPictureView` + `SkiaViewApi.setJsiProperty`), sans setState ni re-rendu React à chaque frame.
+ * Repli (API native absente) : l'ancien chemin Canvas + setState. Les anciennes images sont libérées.
  */
 export function PictureCanvas({
+  sinkRef,
+  style,
+}: {
+  sinkRef: RefObject<PictureSink | null>
+  style?: StyleProp<ViewStyle>
+}) {
+  // choisi une fois au montage : l'API native ne change pas en cours de route
+  const [direct] = useState(() => !!nativeApi())
+  return direct ? (
+    <DirectPictureView sinkRef={sinkRef} style={style} />
+  ) : (
+    <StatePictureCanvas sinkRef={sinkRef} style={style} />
+  )
+}
+
+function DirectPictureView({
+  sinkRef,
+  style,
+}: {
+  sinkRef: RefObject<PictureSink | null>
+  style?: StyleProp<ViewStyle>
+}) {
+  const view = useRef<SkiaPictureView>(null)
+
+  useEffect(() => {
+    const presenter = createPicturePresenter<SkPicture>(nativeApi)
+    sinkRef.current = (p) => {
+      const v = view.current
+      if (!v || !presenter.present(v.nativeId, p)) p.dispose()
+    }
+    return () => {
+      sinkRef.current = null
+      presenter.clear()
+    }
+  }, [sinkRef])
+
+  return <SkiaPictureView ref={view} style={style} />
+}
+
+function StatePictureCanvas({
   sinkRef,
   style,
 }: {

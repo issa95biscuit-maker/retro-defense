@@ -93,8 +93,9 @@ export function hpFor(type: AlienType, change: number): number {
   return Math.round(B.BASE_HP[type] * mult);
 }
 
-export function countFor(volume: number): number {
-  return Math.min(B.BASE_COUNT + Math.round(volume / B.VOLUME_PER_ALIEN), B.MAX_COUNT);
+export function countFor(volume: number, type?: AlienType): number {
+  const cap = type === 'tank' ? B.TANK_MAX_COUNT : B.MAX_COUNT;
+  return Math.min(B.BASE_COUNT + Math.round(volume / B.VOLUME_PER_ALIEN), cap);
 }
 
 export function generateLevel(
@@ -125,7 +126,7 @@ export function generateLevel(
       token,
       alienType,
       hp: hpFor(alienType, token.change24h!),
-      count: countFor(token.volume24h!),
+      count: countFor(token.volume24h!, alienType),
     };
   });
 

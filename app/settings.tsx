@@ -79,6 +79,13 @@ export default function SettingsScreen() {
             <Toggle label="Musique" value={st.music} onChange={(v) => void updateSettings({ music: v })} />
           </Panel>
           <NeonButton
+            small
+            variant="ghost"
+            title="? COMMENT JOUER"
+            accessibilityLabel="Comment jouer"
+            onPress={() => router.push('/help')}
+          />
+          <NeonButton
             title="RETOUR"
             variant="ghost"
             onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}

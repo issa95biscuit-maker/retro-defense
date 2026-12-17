@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
-import { useRouter } from 'expo-router'
+import { useFocusEffect, useRouter } from 'expo-router'
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
 import { colors, fonts, sizes, space } from '@/src/theme'
 import { fetchDailyLevel, fmtPct, PROXY_URL } from '@/src/api/proxy'
 import { setDailyLevel } from '@/src/api/session'
-import { levelLabels } from '@/src/game/view'
+import { tokenText, alienNameFr, levelLabels, waveCountLabel } from '@/src/game/view'
 import { CoinGeckoAttribution, Disclaimer } from '@/components/legal'
 import { HeroArt } from '@/components/hero-art'
 import { NeonButton } from '@/components/neon-button'
@@ -14,6 +14,8 @@ import { Logo3D } from '@/components/logo-3d'
 import { useTilt } from '@/components/use-tilt'
 import Animated, { FlipInXUp, FlipInYLeft, useAnimatedStyle } from 'react-native-reanimated'
 import { getSettings } from '@/src/settings'
+import { loadFirstRun } from '@/src/best'
+import { loadShouldAutoShowHelp } from '@/src/help'
 import { Screen } from '@/components/screen'
 import { StateView } from '@/components/state-view'
 import type { DailyLevel, LevelResult } from '@/src/game/level-types'
@@ -22,7 +24,6 @@ import { formatError } from '@/utils/format-error'
 
 const short = (a: string) => `${a.slice(0, 4)}…${a.slice(-4)}`
 const ALIEN_COLOR: Record<string, string> = { rapide: colors.fast, tank: colors.tank, volant: colors.flyer }
-const ALIEN_FR: Record<string, string> = { rapide: 'RAPIDE', tank: 'TANK', volant: 'VOLANT' }
 
 export default function HomeScreen() {
   const { account, connect, disconnect, signIn } = useMobileWallet()
@@ -44,6 +45,29 @@ export default function HomeScreen() {
       alive = false
     }
   }, [])
+  // 1er lancement : Entraînement en bouton principal (relu au retour sur l'accueil)
+  const [firstRun, setFirstRun] = useState(false)
+  useFocusEffect(
+    useCallback(() => {
+      let alive = true
+      void loadFirstRun().then((v) => {
+        if (alive) setFirstRun(v)
+      })
+      return () => {
+        alive = false
+      }
+    }, []),
+  )
+  // Aide « Comment jouer » ouverte automatiquement une seule fois (l'écran d'aide pose le drapeau)
+  useEffect(() => {
+    let alive = true
+    void loadShouldAutoShowHelp().then((v) => {
+      if (alive && v) router.push('/help')
+    })
+    return () => {
+      alive = false
+    }
+  }, [router])
   const reload = useCallback(() => {
     setLevel(null)
     void fetchDailyLevel().then((r) => {
@@ -84,26 +108,54 @@ export default function HomeScreen() {
           <Animated.View style={heroStyle}>
             <HeroArt />
           </Animated.View>
-          <NeonButton
-            title="▶ JOUER LE NIVEAU DU JOUR"
-            disabled={!ok}
-            pulse={!!ok}
-            accessibilityLabel="Jouer le niveau du jour"
-            onPress={() => play('daily')}
-          />
-          {!ok ? (
-            <Text style={styles.hint}>
-              {level === null ? 'Chargement du niveau du jour…' : 'Niveau du jour indisponible : lance l’Entraînement.'}
-            </Text>
-          ) : null}
+          {firstRun ? (
+            <>
+              <NeonButton
+                title="▶ ENTRAÎNEMENT"
+                pulse
+                accessibilityLabel="Commencer par l’Entraînement"
+                onPress={() => play('training')}
+              />
+              <Text style={styles.start}>Commence ici : une partie d’entraînement pour apprendre.</Text>
+            </>
+          ) : (
+            <>
+              <NeonButton
+                title="▶ JOUER LE NIVEAU DU JOUR"
+                disabled={!ok}
+                pulse={!!ok}
+                accessibilityLabel="Jouer le niveau du jour"
+                onPress={() => play('daily')}
+              />
+              {!ok ? (
+                <Text style={styles.hint}>
+                  {level === null
+                    ? 'Chargement du niveau du jour…'
+                    : 'Niveau du jour indisponible : lance l’Entraînement.'}
+                </Text>
+              ) : null}
+            </>
+          )}
           <View style={styles.btnRow}>
-            <NeonButton
-              small
-              variant="ghost"
-              title="ENTRAÎNEMENT"
-              style={styles.flex}
-              onPress={() => play('training')}
-            />
+            {firstRun ? (
+              <NeonButton
+                small
+                variant="ghost"
+                title="NIVEAU DU JOUR"
+                disabled={!ok}
+                accessibilityLabel="Jouer le niveau du jour"
+                style={styles.flex}
+                onPress={() => play('daily')}
+              />
+            ) : (
+              <NeonButton
+                small
+                variant="ghost"
+                title="ENTRAÎNEMENT"
+                style={styles.flex}
+                onPress={() => play('training')}
+              />
+            )}
             <NeonButton
               small
               variant="ghost"
@@ -119,6 +171,13 @@ export default function HomeScreen() {
               onPress={() => router.push('/settings')}
             />
           </View>
+          <NeonButton
+            small
+            variant="ghost"
+            title="? COMMENT JOUER"
+            accessibilityLabel="Comment jouer"
+            onPress={() => router.push('/help')}
+          />
           <NeonButton
             small
             variant="ghost"
@@ -185,7 +244,8 @@ function DailyCard({ level }: { level: DailyLevel }) {
               style={[styles.chip, { borderColor: ac }]}
             >
               <Text style={styles.chipHead}>
-                V{i + 1} <Text style={{ color: ac }}>{ALIEN_FR[w?.alienType ?? ''] ?? 'N/D'}</Text> ×{w?.count ?? 'n/d'}
+                V{i + 1} <Text style={{ color: ac }}>{alienNameFr(w?.alienType).toUpperCase()}</Text> ×
+                {waveCountLabel(w?.alienType, w?.count)}
               </Text>
               <Text
                 style={[
@@ -194,7 +254,7 @@ function DailyCard({ level }: { level: DailyLevel }) {
                 ]}
                 numberOfLines={1}
               >
-                {l ? l.symbol + ' ' + l.pct : 'n/d'}
+                {l ? tokenText(l) : 'n/d'}
               </Text>
             </Animated.View>
           )
@@ -219,7 +279,7 @@ function DailyCard({ level }: { level: DailyLevel }) {
       <Text style={styles.dim}>
         {level.date} (UTC) · données {level.dataTimestamp ? level.dataTimestamp.slice(0, 16).replace('T', ' ') : 'n/d'}
       </Text>
-      {level.stale ? <Text style={{ color: colors.warn }}>Données d’hier (CoinGecko indisponible)</Text> : null}
+      {level.stale ? <Text style={{ color: colors.warn }}>Données d’hier : source indisponible</Text> : null}
     </View>
   )
 }
@@ -248,6 +308,7 @@ const styles = StyleSheet.create({
   btnRow: { flexDirection: 'row', gap: space.sm },
   tag: { color: colors.textDim, fontSize: sizes.font.sm },
   hint: { color: colors.textDim, fontSize: sizes.font.xs },
+  start: { color: colors.accent, fontSize: sizes.font.sm, fontWeight: 'bold' },
   attr: { color: colors.accent, fontSize: sizes.font.sm, textDecorationLine: 'underline' },
   card: { gap: space.sm },
   kpis: { flexDirection: 'row', gap: space.sm },

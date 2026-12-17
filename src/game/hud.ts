@@ -1,0 +1,155 @@
+import { GAME_CONFIG } from './config'
+import { cooldownRemainingMs } from './engine'
+import type { GameConfig, GameState, RobotType } from './types'
+import { cockpitAvailable, needsPlacementHint, speedButtonPulse } from './view'
+
+/** Données affichées par le HUD de l'écran de jeu (copie légère de l'état, recréée seulement quand elle change). */
+export interface Hud {
+  energy: number
+  score: number
+  kills: number
+  wave: number
+  totalWaves: number
+  nextWaveSec: number
+  paused: boolean
+  speed: number
+  status: GameState['status']
+  cooldown: Record<RobotType, number> // dixièmes de seconde restants
+  cockpitReady: boolean
+  bossOnField: boolean
+  /** Aucun robot posé : on affiche l'aide du premier placement. */
+  hint: boolean
+  /** Le bouton de vitesse pulse pour se faire remarquer (attente de la 1re vague). */
+  speedPulse: boolean
+  /** Aliens encore à vaincre dans les vagues lancées : sur le terrain + pas encore apparus (boss compris). */
+  aliensLeft: number
+}
+
+const cd = (s: GameState, t: RobotType) => Math.ceil(cooldownRemainingMs(s, t) / 100)
+const nextWave = (s: GameState) => Math.max(Math.ceil((s.nextWaveTick - s.tick) / GAME_CONFIG.tickRate), 0)
+const hasBoss = (s: GameState) => {
+  for (const a of s.aliens) if (a.type === 'boss') return true
+  return false
+}
+
+/** Aliens restants des vagues déjà lancées (sur le terrain + en attente d'apparition). Lecture seule. */
+export const aliensLeft = (s: GameState): number => s.aliens.length + s.pending.length
+
+type WaveInfo = Pick<Hud, 'wave' | 'totalWaves' | 'aliensLeft' | 'status' | 'nextWaveSec'>
+
+/**
+ * Vague repoussée : tous ses aliens sont vaincus et il reste au moins une vague à venir.
+ * Moment calme où le joueur peut renforcer sa défense (affichage seulement, le moteur n'en sait rien).
+ */
+export const waveCleared = (h: WaveInfo): boolean =>
+  h.status === 'playing' && h.wave > 0 && h.wave < h.totalWaves && h.aliensLeft === 0
+
+/** Titre de la barre du haut : compte à rebours avant la 1re vague, puis avant chaque vague suivante une fois la précédente repoussée. */
+export function waveTitle(h: WaveInfo): string {
+  if (h.wave === 0) return `1RE VAGUE DANS ${h.nextWaveSec} S`
+  if (waveCleared(h)) return `VAGUE ${h.wave + 1}/${h.totalWaves} DANS ${h.nextWaveSec} S`
+  return `VAGUE ${h.wave}/${h.totalWaves}`
+}
+
+export function snapshot(s: GameState, cockpitUsed: boolean, speedUsed: boolean): Hud {
+  return {
+    energy: s.energy,
+    score: s.score,
+    kills: s.kills,
+    wave: s.wavesStarted,
+    totalWaves: s.level.waves.length,
+    nextWaveSec: nextWave(s),
+    paused: s.paused,
+    speed: s.speed,
+    status: s.status,
+    cooldown: { generator: cd(s, 'generator'), laser: cd(s, 'laser'), shield: cd(s, 'shield') },
+    cockpitReady: cockpitAvailable(s, cockpitUsed),
+    bossOnField: hasBoss(s),
+    hint: needsPlacementHint(s),
+    speedPulse: speedButtonPulse(s, speedUsed),
+    aliensLeft: aliensLeft(s),
+  }
+}
+
+/** Clé de changement du HUD, calculée à partir d'un Hud déjà construit. */
+export function hudKey(h: Hud): string {
+  return [
+    h.energy,
+    h.score,
+    h.wave,
+    h.wave === 0 || h.wave >= h.totalWaves || h.aliensLeft === 0 ? h.nextWaveSec : 0,
+    h.paused,
+    h.speed,
+    h.status,
+    h.cooldown.generator,
+    h.cooldown.laser,
+    h.cooldown.shield,
+    h.cockpitReady,
+    h.bossOnField,
+    h.hint,
+    h.speedPulse,
+    h.aliensLeft,
+  ].join('|')
+}
+
+/**
+ * Même clé que hudKey(snapshot(s, …)), sans créer d'objet ni de tableau : appelée à chaque image,
+ * le Hud n'est construit que si la clé change.
+ */
+export function hudKeyFor(s: GameState, cockpitUsed: boolean, speedUsed: boolean): string {
+  const w = s.wavesStarted
+  const left = aliensLeft(s)
+  const n = w === 0 || w >= s.level.waves.length || left === 0 ? nextWave(s) : 0
+  return (
+    s.energy +
+    '|' +
+    s.score +
+    '|' +
+    w +
+    '|' +
+    n +
+    '|' +
+    s.paused +
+    '|' +
+    s.speed +
+    '|' +
+    s.status +
+    '|' +
+    cd(s, 'generator') +
+    '|' +
+    cd(s, 'laser') +
+    '|' +
+    cd(s, 'shield') +
+    '|' +
+    cockpitAvailable(s, cockpitUsed) +
+    '|' +
+    hasBoss(s) +
+    '|' +
+    needsPlacementHint(s) +
+    '|' +
+    speedButtonPulse(s, speedUsed) +
+    '|' +
+    left
+  )
+}
+
+const PALETTE: readonly RobotType[] = ['generator', 'laser', 'shield']
+
+/** Robots posables tout de suite : assez d'énergie et recharge terminée (lecture seule du HUD). */
+export function readyRobots(h: Hud, cfg: GameConfig = GAME_CONFIG): Record<RobotType, boolean> {
+  const ok = (t: RobotType) => h.energy >= cfg.robots[t].cost && h.cooldown[t] <= 0
+  return { generator: ok('generator'), laser: ok('laser'), shield: ok('shield') }
+}
+
+/**
+ * Robots qui viennent de redevenir posables (non prêt → prêt), pour faire briller leur bouton dans la palette.
+ * Rien au premier affichage (`prev` null) ni hors partie en cours. Affichage seulement : ne touche pas au jeu.
+ */
+export function newlyReady(
+  prev: Record<RobotType, boolean> | null,
+  next: Record<RobotType, boolean>,
+  status: GameState['status'],
+): RobotType[] {
+  if (!prev || status !== 'playing') return []
+  return PALETTE.filter((t) => next[t] && !prev[t])
+}

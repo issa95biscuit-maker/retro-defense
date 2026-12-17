@@ -5,14 +5,25 @@ import { TRAINING_LEVEL } from './levels'
 import type { DailyLevel, TokenInfo } from './level-types'
 import {
   actionFailureText,
+  tokenText,
+  boardA11yLabel,
   buildShareText,
   cockpitAvailable,
   dateSeed,
+  defeatTip,
   EMPTY_LABELS,
   laserTarget,
   levelLabels,
+  needsPlacementHint,
+  newAlienDamageSteps,
+  newLaserLocks,
+  placementHint,
   scoreBreakdown,
+  speedButtonLabel,
+  speedButtonPulse,
   tokenLabel,
+  waveCountLabel,
+  alienNameFr,
 } from './view'
 import { QUIET, EMPTY_LEVEL } from './test-helpers'
 
@@ -172,5 +183,217 @@ describe('buildShareText', () => {
     expect(t).toContain('entraînement')
     expect(t).not.toContain('Token du jour')
     expect(t).toContain('Data by CoinGecko')
+  })
+})
+
+describe('aide de placement (premier lancement)', () => {
+  it('est visible tant qu’aucun robot n’est posé, puis disparaît', () => {
+    const s = createGame(TRAINING_LEVEL, 1)
+    expect(needsPlacementHint(s)).toBe(true)
+    const placed = placeRobot(s, 'generator', 2, 0)
+    expect(placed.ok).toBe(true)
+    expect(needsPlacementHint(placed.state)).toBe(false)
+  })
+  it('est masquée en pause et en fin de partie', () => {
+    const s = createGame(TRAINING_LEVEL, 1)
+    expect(needsPlacementHint({ ...s, paused: true })).toBe(false)
+    expect(needsPlacementHint({ ...s, status: 'defeat' })).toBe(false)
+  })
+  it('donne une phrase par robot', () => {
+    for (const r of ['generator', 'laser', 'shield'] as const) expect(placementHint(r).length).toBeGreaterThan(10)
+  })
+})
+
+describe('newLaserLocks', () => {
+  it('counts a lock once per new target, and again when the target changes', () => {
+    let s = createGame(EMPTY_LEVEL, 1, QUIET)
+    s = { ...s, energy: 1000 }
+    s = placeRobot(s, 'laser', 2, 1, QUIET).state
+    const prev = new Map<number, number>()
+    expect(newLaserLocks(s, prev, QUIET)).toBe(0)
+    s = addAlien(s, { type: 'fast', lane: 2, x: 5 }, QUIET)
+    expect(newLaserLocks(s, prev, QUIET)).toBe(1)
+    expect(newLaserLocks(s, prev, QUIET)).toBe(0)
+    s = addAlien(s, { type: 'fast', lane: 2, x: 3 }, QUIET)
+    expect(newLaserLocks(s, prev, QUIET)).toBe(1)
+    s = { ...s, aliens: [] }
+    expect(newLaserLocks(s, prev, QUIET)).toBe(0)
+    expect(prev.size).toBe(0)
+  })
+})
+
+describe('newAlienDamageSteps', () => {
+  it("compte un impact par quart de vie perdu, sans jamais modifier l'état", () => {
+    let s = createGame(EMPTY_LEVEL, 1, QUIET)
+    s = addAlien(s, { type: 'fast', lane: 2, x: 5 }, QUIET)
+    const prev = new Map<number, number>()
+    const a = s.aliens[0]
+    const at = (hp: number) => ({ ...s, aliens: [{ ...a, hp }] })
+    expect(newAlienDamageSteps(at(a.maxHp), prev)).toBe(0)
+    expect(newAlienDamageSteps(at(a.maxHp * 0.9), prev)).toBe(0)
+    expect(newAlienDamageSteps(at(a.maxHp * 0.7), prev)).toBe(1)
+    expect(newAlienDamageSteps(at(a.maxHp * 0.6), prev)).toBe(0)
+    expect(newAlienDamageSteps(at(a.maxHp * 0.1), prev)).toBe(1)
+    expect(newAlienDamageSteps(at(a.maxHp * 0.01), prev)).toBe(0)
+    const frozen = at(a.maxHp * 0.5)
+    const before = JSON.stringify(frozen)
+    newAlienDamageSteps(frozen, prev)
+    expect(JSON.stringify(frozen)).toBe(before)
+    expect(newAlienDamageSteps({ ...s, aliens: [] }, prev)).toBe(0)
+    expect(prev.size).toBe(0)
+  })
+})
+
+describe('speedButtonPulse / speedButtonLabel', () => {
+  it('pulse seulement pendant l attente de la 1re vague, après un robot posé, tant que la vitesse n a pas été touchée', () => {
+    const g = createGame(TRAINING_LEVEL)
+    expect(speedButtonPulse(g, false)).toBe(false) // aucun robot : l'aide de pose passe d'abord
+    const r = placeRobot(g, 'generator', 0, 0)
+    expect(r.ok).toBe(true)
+    const s = r.state
+    expect(speedButtonPulse(s, false)).toBe(true)
+    expect(speedButtonPulse(s, true)).toBe(false)
+    expect(speedButtonPulse({ ...s, speed: 2 }, false)).toBe(false)
+    expect(speedButtonPulse({ ...s, paused: true }, false)).toBe(false)
+    expect(speedButtonPulse({ ...s, wavesStarted: 1 }, false)).toBe(false)
+    expect(speedButtonPulse({ ...s, status: 'defeat' }, false)).toBe(false)
+  })
+  it('libellé avec la vitesse actuelle', () => {
+    expect(speedButtonLabel(1)).toBe('▶ ×1')
+    expect(speedButtonLabel(2)).toBe('▶▶ ×2')
+  })
+})
+
+describe('defeatTip', () => {
+  const lost = (setup: (s: ReturnType<typeof createGame>) => void) => {
+    const s = createGame(TRAINING_LEVEL, 1)
+    setup(s)
+    s.status = 'defeat'
+    return s
+  }
+  const robot = (lane: number, col: number, type: 'generator' | 'laser' | 'shield') => ({
+    id: lane * 10 + col,
+    type,
+    lane,
+    col,
+    hp: 100,
+    maxHp: 100,
+    nextActionTick: 0,
+  })
+  const breach = (lane: number) => ({
+    id: 999,
+    type: 'fast' as const,
+    lane,
+    x: -0.1,
+    hp: 10,
+    maxHp: 10,
+    skippedShieldId: null,
+    skipDone: false,
+  })
+
+  it('is null when the game is not lost', () => {
+    expect(defeatTip(createGame(TRAINING_LEVEL, 1))).toBeNull()
+  })
+  it('suggests generators first', () => {
+    const s = lost((g) => {
+      g.robots = [robot(0, 2, 'laser')]
+      g.aliens = [breach(0)]
+      g.energy = 0
+    })
+    expect(defeatTip(s)).toContain('Générateurs')
+  })
+  it('names the breached lane without laser (1-based)', () => {
+    const s = lost((g) => {
+      g.robots = [robot(0, 0, 'generator'), robot(1, 2, 'laser')]
+      g.aliens = [breach(2)]
+      g.energy = 0
+    })
+    expect(defeatTip(s)).toContain('Ligne 3')
+  })
+  it('flags unspent energy', () => {
+    const s = lost((g) => {
+      g.robots = [robot(0, 0, 'generator'), robot(2, 2, 'laser')]
+      g.aliens = [breach(2)]
+      g.energy = 250
+    })
+    expect(defeatTip(s)).toContain('250')
+  })
+  it('suggests a shield, then a second laser', () => {
+    const s = lost((g) => {
+      g.robots = [robot(0, 0, 'generator'), robot(2, 2, 'laser')]
+      g.aliens = [breach(2)]
+      g.energy = 0
+    })
+    expect(defeatTip(s)).toContain('Bouclier')
+    s.robots.push(robot(2, 4, 'shield'))
+    expect(defeatTip(s)).toContain('2e Laser')
+  })
+  it('does not change the score', () => {
+    const s = lost((g) => {
+      g.aliens = [breach(0)]
+    })
+    const before = computeScore(s)
+    defeatTip(s)
+    expect(computeScore(s)).toBe(before)
+  })
+})
+
+describe('waveCountLabel (accueil, courbe de difficulté)', () => {
+  it('Tanks plafonnés comme dans le moteur, autres types inchangés', () => {
+    expect(waveCountLabel('tank', 12)).toBe(String(GAME_CONFIG.waves.maxTanksPerGroup))
+    expect(waveCountLabel('tank', 5)).toBe('5')
+    expect(waveCountLabel('rapide', 12)).toBe('12')
+    expect(waveCountLabel('volant', 6)).toBe('6')
+  })
+  it('donnée absente : « n/d », jamais 0', () => {
+    expect(waveCountLabel('tank', null)).toBe('n/d')
+    expect(waveCountLabel(undefined, undefined)).toBe('n/d')
+    expect(waveCountLabel('rapide', Number.NaN)).toBe('n/d')
+  })
+})
+
+describe('alienNameFr', () => {
+  it('donne le nom français du type d alien, « n/d » si absent ou inconnu (jamais vide)', () => {
+    expect(alienNameFr('rapide')).toBe('Rapide')
+    expect(alienNameFr('tank')).toBe('Tank')
+    expect(alienNameFr('volant')).toBe('Volant')
+    expect(alienNameFr(undefined)).toBe('n/d')
+    expect(alienNameFr(null)).toBe('n/d')
+    expect(alienNameFr('inconnu')).toBe('n/d')
+    expect(alienNameFr('rapide').toUpperCase()).toBe('RAPIDE')
+  })
+})
+
+describe('boardA11yLabel', () => {
+  it('describes robots and the nearest alien per lane without touching the score', () => {
+    let s = createGame(EMPTY_LEVEL, 1, QUIET)
+    const bot = (id: number, type: 'generator' | 'laser', col: number) => ({
+      id,
+      type,
+      lane: 0,
+      col,
+      hp: 100,
+      maxHp: 100,
+      nextActionTick: 0,
+    })
+    s = { ...s, robots: [bot(1, 'generator', 0), bot(2, 'laser', 1), bot(3, 'laser', 2)] }
+    s = addAlien(s, { type: 'fast', lane: 0, x: 3.4 }, QUIET)
+    s = addAlien(s, { type: 'tank', lane: 0, x: 6 }, QUIET)
+    s = addAlien(s, { type: 'fast', lane: 2, x: 1.2 }, QUIET)
+    const before = computeScore(s)
+    const label = boardA11yLabel(s, QUIET)
+    expect(label).toContain('Ligne 1 : Générateur, 2 Lasers ; 2 aliens, le plus proche à 3 cases')
+    expect(label).toContain('Ligne 2 : aucun robot')
+    expect(label).toContain('Ligne 3 : aucun robot ; 1 alien, le plus proche à 1 case')
+    expect(label.match(/Ligne /g)?.length).toBe(5)
+    expect(computeScore(s)).toBe(before)
+  })
+})
+
+describe('tokenText', () => {
+  it('adds an arrow that doubles the up/down colour, none when unknown', () => {
+    expect(tokenText({ symbol: 'BONK', pct: '-12.00 %', down: true })).toBe('BONK ▼ -12.00 %')
+    expect(tokenText({ symbol: 'JUP', pct: '+3.10 %', down: false })).toBe('JUP ▲ +3.10 %')
+    expect(tokenText({ symbol: 'WIF', pct: 'n/d', down: null })).toBe('WIF n/d')
   })
 })

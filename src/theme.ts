@@ -142,10 +142,24 @@ export const sizes = {
 
   /** Écran de jeu (paysage). */
   game: {
-    topBarHeight: 44,
+    topBarHeight: 48,
     hudWidth: 132,
     paletteItemHeight: 64,
-    smallButtonHeight: 34,
+    /** Pictogramme du robot dans la palette (px), dessiné avec les mêmes formes que sur la grille. */
+    paletteIconSize: 22,
+    // palette : bouton qui brille quand un robot redevient posable, bouton estompé si l'énergie manque (visuel seul)
+    paletteReadyFlashMs: 450,
+    paletteReadyFlashAlpha: 0.35,
+    paletteNotReadyOpacity: 0.6,
+    /** Lisibilité de la palette (passe 7) : nom du robot en police système grasse (la police pixel à 11 px
+     *  ne tient pas dans les 132 px : « GÉNÉRATEUR » = 10 em), coût / bonus / aide à 13 px. */
+    paletteNameFont: 12,
+    paletteNameLetterSpacing: 0.5,
+    paletteTextFont: 13,
+    hudHelpFont: 13,
+    /** Petits boutons du jeu : 40 px visibles + 6 px de zone tactile autour = 52 dp (≥ 48 conseillés). */
+    smallButtonHeight: 40,
+    smallButtonHitSlop: 6,
     smallButtonMinWidth: 56,
     /** Marge à droite de la grille (en cases) pour voir les aliens arriver (spawn à x = 9,5). */
     spawnMarginCells: 0.75,
@@ -227,6 +241,8 @@ export const sizes = {
       popupMs: 850,
       popupRise: 0.9, // cases
       popupFont: 15,
+      recycleParticles: 6, // étincelles à la couleur du robot quand on le recycle
+      producedPopupFont: 12, // « +25 » doré au-dessus d'un générateur qui produit
       comboWindowMs: 2600, // une série continue si on élimine un alien dans ce délai
       comboMinShow: 2,
       comboBannerFont: 26,
@@ -246,6 +262,16 @@ export const sizes = {
       bossAuraAlpha: 0.35,
       ghostAlpha: 0.2,
       ghostPulseMs: 700,
+      // alerte d'arrivée (bord droit du couloir, ~2 s avant l'apparition d'un alien ; visuel seul)
+      arrivalAlpha: 0.95,
+      arrivalBlinkMs: 320,
+      arrivalStrokePx: 3,
+      // alerte « base menacée » (bord gauche du couloir quand un alien est à moins de 2 cases ; visuel seul)
+      threatCells: 2,
+      threatAlpha: 0.9,
+      threatBlinkMs: 220,
+      threatBandCells: 0.45,
+      threatLineMul: 2.5,
     },
     /** Durée max d'une frame pour le pas de simulation (après une mise en arrière-plan). */
     maxFrameMs: 250,
@@ -265,5 +291,7 @@ export const sizes = {
     crosshairSize: 18,
     crosshairMs: 220,
     hudFont: 18,
+    countdownFont: 120, // « 3-2-1 » des dernières secondes
+    countdownOpacity: 0.45, // assez transparent pour voir les aliens derrière
   },
 } as const

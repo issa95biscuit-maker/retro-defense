@@ -32,6 +32,8 @@ export const HP_MULT_CAP = 2;
 export const BASE_COUNT = 4;
 export const VOLUME_PER_ALIEN = 5_000_000;
 export const MAX_COUNT = 10;
+/** Plafond propre aux Tanks (lents et costauds) : évite un mur de Tanks. Aligné avec GAME_CONFIG.waves.maxTanksPerGroup. */
+export const TANK_MAX_COUNT = 8;
 
 /** Les 3 plus fortes hausses renforcent ces robots, dans cet ordre. */
 export const BUFFED_ROBOTS = ['generateur', 'laser', 'bouclier'] as const;
@@ -66,7 +68,11 @@ export const SCORE_KILL_POINTS = 10;
 export const SCORE_VICTORY_BONUS = 500;
 /** Énergie maximale restante en fin de partie. */
 export const SCORE_ENERGY_CAP = 3000;
-/** Points cockpit maximum sur toute une partie (session de mi-partie + session du boss). */
+/**
+ * Points cockpit maximum sur toute une partie. L'appli n'autorise qu'UNE session Cockpit par partie (`cockpitAvailable`
+ * dans src/game/view.ts : ouverte dès la vague 2 (`COCKPIT_UNLOCK_WAVE`) ou à l'arrivée du boss, jamais deux fois) ; le plafond reste large
+ * (15 s de tirs + vaisseau-mère) pour ne jamais refuser un score honnête.
+ */
 export const SCORE_COCKPIT_CAP = 1500;
 /** Éliminations autorisées quand le niveau du jour est inconnu. */
 export const SCORE_DEFAULT_MAX_KILLS = 400;
