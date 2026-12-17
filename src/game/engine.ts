@@ -345,14 +345,17 @@ function tickLasers(state: GameState, events: GameEvent[], cfg: GameConfig): voi
     if (target) target.hp -= dmg
   }
   // Remove the dead after ALL lasers fired (so simultaneous lasers all count).
-  const alive: Alien[] = []
-  for (const a of state.aliens) {
+  // Compacted in place (state.aliens is this step's own clone): no new array per tick.
+  const aliens = state.aliens
+  let kept = 0
+  for (let i = 0; i < aliens.length; i++) {
+    const a = aliens[i]
     if (a.hp <= cfg.epsilon) {
       state.kills += 1
       events.push({ type: 'killed', tick: state.tick, alien: a.type, lane: a.lane, x: a.x, boss: a.type === 'boss' })
-    } else alive.push(a)
+    } else aliens[kept++] = a
   }
-  state.aliens = alive
+  aliens.length = kept
 }
 
 function touches(a: Alien, r: Robot, cfg: GameConfig): boolean {
@@ -360,26 +363,40 @@ function touches(a: Alien, r: Robot, cfg: GameConfig): boolean {
   return dx >= 0 && dx <= cfg.contactDistance
 }
 
+/**
+ * Front-most robot (highest column) of the alien's lane that it touches, ignoring robot `skipId`.
+ * One robot per cell, so the column order is total. Plain loop: no filter/sort allocation per alien per tick.
+ */
+function frontTouching(state: GameState, a: Alien, skipId: number | null, cfg: GameConfig): Robot | null {
+  let best: Robot | null = null
+  for (const r of state.robots) {
+    if (r.lane !== a.lane || r.id === skipId || !touches(a, r, cfg)) continue
+    if (!best || r.col > best.col) best = r
+  }
+  return best
+}
+
 /** The robot an alien is currently chewing (null = free to walk). Handles the flyer's one free hop. */
 function resolveBlocker(state: GameState, a: Alien, cfg: GameConfig): Robot | null {
-  const lane = state.robots.filter((r) => r.lane === a.lane).sort((p, q) => q.col - p.col)
   if (a.skippedShieldId !== null) {
-    const s = lane.find((r) => r.id === a.skippedShieldId)
+    let s: Robot | null = null
+    for (const r of state.robots) {
+      if (r.id === a.skippedShieldId && r.lane === a.lane) {
+        s = r
+        break
+      }
+    }
     if (!s || !touches(a, s, cfg)) {
       a.skippedShieldId = null
       a.skipDone = true
     }
   }
-  for (const r of lane) {
-    if (!touches(a, r, cfg)) continue
-    if (r.id === a.skippedShieldId) continue
-    if (cfg.aliens[a.type].hopsFirstShield && !a.skipDone && a.skippedShieldId === null && r.type === 'shield') {
-      a.skippedShieldId = r.id // flies over this one
-      continue
-    }
-    return r
+  const front = frontTouching(state, a, a.skippedShieldId, cfg)
+  if (front && front.type === 'shield' && cfg.aliens[a.type].hopsFirstShield && !a.skipDone && a.skippedShieldId === null) {
+    a.skippedShieldId = front.id // flies over this one, then chews whatever touches behind it
+    return frontTouching(state, a, front.id, cfg)
   }
-  return null
+  return front
 }
 
 function tickAliens(state: GameState, events: GameEvent[], cfg: GameConfig): void {

@@ -418,6 +418,33 @@ describe('flyer', () => {
   })
 })
 
+describe('per-tick work without allocations (same results)', () => {
+  test('lasers remove the dead in place on the new state; the previous state keeps its aliens', () => {
+    let s = quietGame()
+    s = put(s, 'laser', 1, 0, QUIET)
+    s = addAlien(s, { type: 'fast', lane: 1, x: 3, hp: 0.2 }, QUIET)
+    s = addAlien(s, { type: 'fast', lane: 3, x: 6 }, QUIET)
+    s = addAlien(s, { type: 'fast', lane: 1, x: 7 }, QUIET)
+    const before = json(s)
+    const r = stepTicks(s, 1, QUIET)
+    expect(json(s)).toEqual(before) // step never mutates its input
+    expect(s.aliens).toHaveLength(3)
+    expect(r.state.kills).toBe(1)
+    expect(r.state.aliens.map((a) => a.x > 5)).toEqual([true, true]) // survivors kept, in order
+    expect(r.state.aliens[0].lane).toBe(3)
+  })
+
+  test('the front-most touching robot blocks, whatever the placement order', () => {
+    let s = quietGame()
+    s = put(s, 'laser', 2, 3, QUIET) // placed first, behind
+    s = put(s, 'shield', 2, 4, QUIET) // placed second, in front
+    s = addAlien(s, { type: 'tank', lane: 2, x: 5 }, QUIET)
+    const r = run(s, 120, QUIET).state
+    expect(r.robots.find((x) => x.type === 'shield')?.hp as number).toBeLessThan(600)
+    expect(r.robots.find((x) => x.type === 'laser')?.hp).toBe(s.robots.find((x) => x.type === 'laser')?.hp)
+  })
+})
+
 describe('waves, boss, victory, defeat', () => {
   test('waves start at 20 s then every interval (default 25 s); aliens are spread, lanes in range', () => {
     let s = createGame(TRAINING_LEVEL, 7)
