@@ -68,7 +68,11 @@ export const SCORE_KILL_POINTS = 10;
 export const SCORE_VICTORY_BONUS = 500;
 /** Énergie maximale restante en fin de partie. */
 export const SCORE_ENERGY_CAP = 3000;
-/** Points cockpit maximum sur toute une partie (session de mi-partie + session du boss). */
+/**
+ * Points cockpit maximum sur toute une partie. L'appli n'autorise qu'UNE session Cockpit par partie (`cockpitAvailable`
+ * dans src/game/view.ts : ouverte à la vague 3 ou à l'arrivée du boss, jamais deux fois) ; le plafond reste large
+ * (15 s de tirs + vaisseau-mère) pour ne jamais refuser un score honnête.
+ */
 export const SCORE_COCKPIT_CAP = 1500;
 /** Éliminations autorisées quand le niveau du jour est inconnu. */
 export const SCORE_DEFAULT_MAX_KILLS = 400;
