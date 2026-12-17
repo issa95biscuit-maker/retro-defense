@@ -13,6 +13,7 @@ import {
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { CoinGeckoAttribution } from '@/components/legal'
+import { GameTopBar } from '@/components/game-top-bar'
 import { NeonButton } from '@/components/neon-button'
 import { PaletteItem } from '@/components/palette-item'
 import { StateView } from '@/components/state-view'
@@ -23,7 +24,7 @@ import { applyCockpitResult, type CockpitResult } from '@/src/game/cockpit'
 import { GAME_CONFIG } from '@/src/game/config'
 import { createGame, placeRobot, recycleRobot, robotAt, setPaused, setSpeed, step } from '@/src/game/engine'
 import { fromDailyLevel } from '@/src/game/fromDailyLevel'
-import { hudKeyFor, newlyReady, readyRobots, snapshot, waveCleared, waveTitle, type Hud } from '@/src/game/hud'
+import { hudKeyFor, newlyReady, readyRobots, snapshot, waveCleared, type Hud } from '@/src/game/hud'
 import type { DailyLevel } from '@/src/game/level-types'
 import { TRAINING_LEVEL } from '@/src/game/levels'
 import type { GameEvent, GameState, RobotType } from '@/src/game/types'
@@ -36,10 +37,8 @@ import {
   newAlienDamageSteps,
   newLaserLocks,
   placementHint,
-  speedButtonLabel,
   type LevelLabels,
   type TokenLabel,
-  alienNameFr,
 } from '@/src/game/view'
 import { CockpitOverlay } from '@/src/render/CockpitOverlay'
 import { drawGame } from '@/src/render/drawGame'
@@ -537,68 +536,17 @@ function GameView({ setup }: { setup: Setup }) {
   return (
     <SafeAreaView style={styles.screen} edges={['left', 'right', 'bottom', 'top']}>
       {/* barre du haut */}
-      <View style={styles.topBar}>
-        <NeonButton
-          small
-          variant="ghost"
-          title="✕"
-          accessibilityLabel="Mettre en pause et quitter"
-          onPress={requestQuit}
-        />
-        <View style={styles.waveBox}>
-          <Text style={styles.waveText} numberOfLines={1}>
-            <Text style={cleared ? { color: colors.up } : null}>{waveTitle(hud)}</Text>
-            {waveLabel ? (
-              <Text
-                style={{ color: waveLabel.down ? colors.down : waveLabel.down === false ? colors.up : colors.textDim }}
-              >
-                {'  '}
-                {waveLabel.symbol} {waveLabel.pct}
-                {waveAlien ? ' · ' + alienNameFr(waveAlien) : ''}
-              </Text>
-            ) : null}
-            {hud.bossOnField ? <Text style={{ color: colors.boss }}>{'  '}BOSS</Text> : null}
-          </Text>
-          <Text style={styles.dimSmall} numberOfLines={1}>
-            {setup.mode === 'daily' ? `Niveau du jour ${setup.daily?.date ?? 'n/d'}` : 'Entraînement'} · Score{' '}
-            {hud.score} · {hud.kills} éliminés
-            {hud.wave > 0 && hud.aliensLeft > 0 ? (
-              <Text style={styles.aliensLeft} accessibilityLabel={`${hud.aliensLeft} aliens restants`}>
-                {' · 👾 '}
-                {hud.aliensLeft}
-              </Text>
-            ) : null}
-          </Text>
-        </View>
-        <NeonButton
-          small
-          variant="warn"
-          title="COCKPIT"
-          disabled={!hud.cockpitReady || cockpitOpen}
-          pulse={hud.cockpitReady && !cockpitOpen}
-          accessibilityLabel="Cockpit : mini-jeu de tir, disponible"
-          onPress={openCockpit}
-        />
-        <NeonButton
-          small
-          variant={hud.speed === 2 ? 'primary' : 'ghost'}
-          title={speedButtonLabel(hud.speed)}
-          pulse={hud.speedPulse}
-          accessibilityLabel={
-            hud.speed === 2
-              ? 'Vitesse double, toucher pour revenir à la normale'
-              : 'Vitesse normale, toucher pour accélérer ×2'
-          }
-          onPress={toggleSpeed}
-        />
-        <NeonButton
-          small
-          variant="ghost"
-          title={hud.paused ? '▶' : 'II'}
-          accessibilityLabel={hud.paused ? 'Reprendre' : 'Pause'}
-          onPress={togglePause}
-        />
-      </View>
+      <GameTopBar
+        hud={hud}
+        levelTitle={setup.mode === 'daily' ? `Niveau du jour ${setup.daily?.date ?? 'n/d'}` : 'Entraînement'}
+        waveLabel={waveLabel}
+        waveAlien={waveAlien}
+        cockpitOpen={cockpitOpen}
+        onQuit={requestQuit}
+        onCockpit={openCockpit}
+        onSpeed={toggleSpeed}
+        onPause={togglePause}
+      />
 
       <View style={styles.body}>
         {/* palette */}
@@ -684,19 +632,6 @@ const styles = StyleSheet.create({
   centered: { alignItems: 'center', justifyContent: 'center', gap: sizes.gap },
   dim: { color: colors.textDim, fontSize: sizes.font.sm },
   dimSmall: { color: colors.textDim, fontSize: sizes.font.xs },
-  topBar: {
-    height: G.topBarHeight,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: sizes.gap,
-    paddingHorizontal: sizes.pad,
-    backgroundColor: colors.panel,
-    borderBottomWidth: sizes.border,
-    borderBottomColor: colors.panelBorder,
-  },
-  waveBox: { flex: 1 },
-  aliensLeft: { color: colors.danger, fontWeight: '700' },
-  waveText: { color: colors.text, fontFamily: fonts.pixel, fontSize: sizes.pixel.sm },
   body: { flex: 1, flexDirection: 'row' },
   hud: { width: G.hudWidth, paddingHorizontal: sizes.gap, gap: sizes.gap / 2 },
   energy: { color: colors.generator, fontFamily: fonts.pixel, fontSize: sizes.pixel.md, paddingVertical: space.xs },
