@@ -292,3 +292,34 @@ export function buildShareText(input: {
   parts.push('Jeu basé sur des données de marché. Pas un conseil d’achat ou de vente.')
   return parts.join(' ')
 }
+
+/**
+ * Résumé de la grille pour TalkBack (la grille Skia n'est pas lisible par les lecteurs d'écran).
+ * Une phrase par ligne : robots posés et aliens présents (le plus proche, en cases depuis la base).
+ * Lecture seule : ne touche pas à l'état du moteur ni au score.
+ */
+export function boardA11yLabel(state: GameState, cfg: GameConfig = GAME_CONFIG): string {
+  const parts: string[] = []
+  for (let lane = 0; lane < cfg.grid.lanes; lane++) {
+    const counts: Record<RobotType, number> = { generator: 0, laser: 0, shield: 0 }
+    for (const r of state.robots) if (r.lane === lane) counts[r.type]++
+    const robots = (Object.keys(counts) as RobotType[])
+      .filter((t) => counts[t] > 0)
+      .map((t) => (counts[t] > 1 ? counts[t] + ' ' + ROBOT_NAMES[t] + 's' : ROBOT_NAMES[t]))
+    let n = 0
+    let nearest = Infinity
+    for (const a of state.aliens) {
+      if (a.lane !== lane) continue
+      n++
+      nearest = Math.min(nearest, a.x)
+    }
+    const bits: string[] = []
+    bits.push(robots.length ? robots.join(', ') : 'aucun robot')
+    if (n > 0) {
+      const d = Math.max(0, Math.floor(nearest))
+      bits.push((n > 1 ? n + ' aliens' : '1 alien') + ', le plus proche à ' + d + (d > 1 ? ' cases' : ' case'))
+    }
+    parts.push('Ligne ' + (lane + 1) + ' : ' + bits.join(' ; '))
+  }
+  return 'Grille. ' + parts.join('. ') + '.'
+}

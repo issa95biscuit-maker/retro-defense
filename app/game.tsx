@@ -29,6 +29,7 @@ import type { DailyLevel } from '@/src/game/level-types'
 import { TRAINING_LEVEL } from '@/src/game/levels'
 import type { GameEvent, GameState, RobotType } from '@/src/game/types'
 import {
+  boardA11yLabel,
   defeatTip,
   actionFailureText,
   cockpitAvailable,
@@ -162,6 +163,7 @@ function GameView({ setup }: { setup: Setup }) {
   const timers = useRef<ReturnType<typeof setTimeout>[]>([])
 
   const [hud, setHud] = useState<Hud>(() => snapshot(initial, false, false))
+  const [boardLabel, setBoardLabel] = useState(() => boardA11yLabel(initial))
   const [selected, setSelected] = useState<RobotType>('generator')
   const selectRobot = useCallback((r: RobotType) => {
     haptic.tap()
@@ -342,6 +344,8 @@ function GameView({ setup }: { setup: Setup }) {
     let raf = 0
     let last = -1
     let key = ''
+    let a11yAt = -Infinity
+    let a11yLabel = ''
     resetFx()
     resetCamera()
     let quality = getSettings().quality
@@ -382,6 +386,15 @@ function GameView({ setup }: { setup: Setup }) {
               },
             ),
           )
+        }
+      }
+      // résumé TalkBack de la grille : recalculé au plus 1 fois par seconde, état React seulement s'il change
+      if (now - a11yAt >= 1000) {
+        a11yAt = now
+        const lbl = boardA11yLabel(s)
+        if (lbl !== a11yLabel) {
+          a11yLabel = lbl
+          setBoardLabel(lbl)
         }
       }
       const k = hudKeyFor(s, cockpitUsedRef.current, speedUsedRef.current)
@@ -575,6 +588,8 @@ function GameView({ setup }: { setup: Setup }) {
         {/* grille */}
         <Pressable
           style={styles.canvasWrap}
+          accessibilityLabel={boardLabel}
+          accessibilityHint="Touche une case pour poser le robot choisi, appui long pour recycler"
           onLayout={onCanvasLayout}
           delayLongPress={G.longPressMs}
           onPress={(e) => onTap(e.nativeEvent.locationX, e.nativeEvent.locationY)}

@@ -5,6 +5,7 @@ import { TRAINING_LEVEL } from './levels'
 import type { DailyLevel, TokenInfo } from './level-types'
 import {
   actionFailureText,
+  boardA11yLabel,
   buildShareText,
   cockpitAvailable,
   dateSeed,
@@ -359,5 +360,31 @@ describe('alienNameFr', () => {
     expect(alienNameFr(null)).toBe('n/d')
     expect(alienNameFr('inconnu')).toBe('n/d')
     expect(alienNameFr('rapide').toUpperCase()).toBe('RAPIDE')
+  })
+})
+
+describe('boardA11yLabel', () => {
+  it('describes robots and the nearest alien per lane without touching the score', () => {
+    let s = createGame(EMPTY_LEVEL, 1, QUIET)
+    const bot = (id: number, type: 'generator' | 'laser', col: number) => ({
+      id,
+      type,
+      lane: 0,
+      col,
+      hp: 100,
+      maxHp: 100,
+      nextActionTick: 0,
+    })
+    s = { ...s, robots: [bot(1, 'generator', 0), bot(2, 'laser', 1), bot(3, 'laser', 2)] }
+    s = addAlien(s, { type: 'fast', lane: 0, x: 3.4 }, QUIET)
+    s = addAlien(s, { type: 'tank', lane: 0, x: 6 }, QUIET)
+    s = addAlien(s, { type: 'fast', lane: 2, x: 1.2 }, QUIET)
+    const before = computeScore(s)
+    const label = boardA11yLabel(s, QUIET)
+    expect(label).toContain('Ligne 1 : Générateur, 2 Lasers ; 2 aliens, le plus proche à 3 cases')
+    expect(label).toContain('Ligne 2 : aucun robot')
+    expect(label).toContain('Ligne 3 : aucun robot ; 1 alien, le plus proche à 1 case')
+    expect(label.match(/Ligne /g)?.length).toBe(5)
+    expect(computeScore(s)).toBe(before)
   })
 })
