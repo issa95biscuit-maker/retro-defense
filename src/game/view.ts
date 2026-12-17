@@ -46,6 +46,15 @@ export function tokenLabel(t: TokenInfo | null | undefined): TokenLabel | null {
   return { symbol, pct: fmtPct(v), down: v === null ? null : v < 0 }
 }
 
+/**
+ * Texte « SYMBOLE ▲ +x % » : la flèche double la couleur (vert/rouge) pour les daltoniens.
+ * Pas de flèche quand la variation est inconnue (« n/d »). Affichage seul.
+ */
+export function tokenText(l: TokenLabel): string {
+  const arrow = l.down === true ? '▼ ' : l.down === false ? '▲ ' : ''
+  return l.symbol + ' ' + arrow + l.pct
+}
+
 const ROBOT_FROM_API: Record<string, RobotType> = { generateur: 'generator', laser: 'laser', bouclier: 'shield' }
 
 /** Étiquettes « TOKEN ±x % » du niveau du jour. null => niveau d'entraînement (pas d'étiquettes). */

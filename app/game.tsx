@@ -29,6 +29,7 @@ import type { DailyLevel } from '@/src/game/level-types'
 import { TRAINING_LEVEL } from '@/src/game/levels'
 import type { GameEvent, GameState, RobotType } from '@/src/game/types'
 import {
+  tokenText,
   boardA11yLabel,
   defeatTip,
   actionFailureText,
@@ -287,7 +288,7 @@ function GameView({ setup }: { setup: Setup }) {
             const l = labels.waves[e.wave - 1]
             showBanner({
               title: 'VAGUE ' + e.wave + '/' + e.totalWaves,
-              token: l ? l.symbol + ' ' + l.pct : undefined,
+              token: l ? tokenText(l) : undefined,
               down: l?.down,
             })
             break
@@ -302,7 +303,7 @@ function GameView({ setup }: { setup: Setup }) {
             }
             showBanner({
               title: 'RUG MOTHERSHIP',
-              token: labels.boss ? labels.boss.symbol + ' ' + labels.boss.pct : undefined,
+              token: labels.boss ? tokenText(labels.boss) : undefined,
               down: labels.boss?.down,
               boss: true,
             })

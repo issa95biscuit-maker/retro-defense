@@ -5,6 +5,7 @@ import { TRAINING_LEVEL } from './levels'
 import type { DailyLevel, TokenInfo } from './level-types'
 import {
   actionFailureText,
+  tokenText,
   boardA11yLabel,
   buildShareText,
   cockpitAvailable,
@@ -386,5 +387,13 @@ describe('boardA11yLabel', () => {
     expect(label).toContain('Ligne 3 : aucun robot ; 1 alien, le plus proche à 1 case')
     expect(label.match(/Ligne /g)?.length).toBe(5)
     expect(computeScore(s)).toBe(before)
+  })
+})
+
+describe('tokenText', () => {
+  it('adds an arrow that doubles the up/down colour, none when unknown', () => {
+    expect(tokenText({ symbol: 'BONK', pct: '-12.00 %', down: true })).toBe('BONK ▼ -12.00 %')
+    expect(tokenText({ symbol: 'JUP', pct: '+3.10 %', down: false })).toBe('JUP ▲ +3.10 %')
+    expect(tokenText({ symbol: 'WIF', pct: 'n/d', down: null })).toBe('WIF n/d')
   })
 })

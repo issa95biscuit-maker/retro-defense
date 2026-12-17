@@ -5,7 +5,7 @@ import { useMobileWallet } from '@wallet-ui/react-native-web3js'
 import { colors, fonts, sizes, space } from '@/src/theme'
 import { fetchDailyLevel, fmtPct, PROXY_URL } from '@/src/api/proxy'
 import { setDailyLevel } from '@/src/api/session'
-import { alienNameFr, levelLabels, waveCountLabel } from '@/src/game/view'
+import { tokenText, alienNameFr, levelLabels, waveCountLabel } from '@/src/game/view'
 import { CoinGeckoAttribution, Disclaimer } from '@/components/legal'
 import { HeroArt } from '@/components/hero-art'
 import { NeonButton } from '@/components/neon-button'
@@ -254,7 +254,7 @@ function DailyCard({ level }: { level: DailyLevel }) {
                 ]}
                 numberOfLines={1}
               >
-                {l ? l.symbol + ' ' + l.pct : 'n/d'}
+                {l ? tokenText(l) : 'n/d'}
               </Text>
             </Animated.View>
           )

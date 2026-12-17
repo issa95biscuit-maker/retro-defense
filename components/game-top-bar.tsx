@@ -2,7 +2,7 @@ import { StyleSheet, Text, View } from 'react-native'
 import { NeonButton } from '@/components/neon-button'
 import { waveCleared, waveTitle, type Hud } from '@/src/game/hud'
 import type { AlienType } from '@/src/game/level-types'
-import { alienNameFr, speedButtonLabel, type TokenLabel } from '@/src/game/view'
+import { tokenText, alienNameFr, speedButtonLabel, type TokenLabel } from '@/src/game/view'
 import { colors, fonts, sizes } from '@/src/theme'
 
 interface Props {
@@ -43,7 +43,7 @@ export function GameTopBar({
               style={{ color: waveLabel.down ? colors.down : waveLabel.down === false ? colors.up : colors.textDim }}
             >
               {'  '}
-              {waveLabel.symbol} {waveLabel.pct}
+              {tokenText(waveLabel)}
               {waveAlien ? ' · ' + alienNameFr(waveAlien) : ''}
             </Text>
           ) : null}
