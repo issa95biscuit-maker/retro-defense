@@ -329,6 +329,19 @@ export const sizes = {
     dashHeight: 0.16, // fraction de la hauteur
     crosshairSize: 18,
     crosshairMs: 220,
+    /** Retours visuels du Cockpit (visuel seul, 60 fps sans allocation, score inchangé). */
+    beamMs: 140,
+    beamWidth: 2.5,
+    burstPool: 10,
+    burstMs: 360,
+    bossBurstMs: 540,
+    burstRadius: 42,
+    bossBurstRadius: 74,
+    popupRisePx: 34,
+    popupFont: 16,
+    breachMs: 360,
+    breachShakePx: 7,
+    breachBorderPx: 14,
     hudFont: 18,
     countdownFont: 120, // « 3-2-1 » des dernières secondes
     countdownOpacity: 0.45, // assez transparent pour voir les aliens derrière
