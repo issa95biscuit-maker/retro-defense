@@ -104,6 +104,36 @@ export const colors = {
   crosshair: '#FFFFFF',
 } as const
 
+export type ColorKey = keyof typeof colors
+
+/**
+ * Palette du mode daltonien (inspirée d'Okabe-Ito, contrastée sur fond nuit) :
+ * - hausse / OK / PV robots : bleu ciel (#56B4E9)
+ * - baisse / danger / ligne de base / PV aliens : orange ambre (#E69F00)
+ * - aliens bien séparés sans rouge/vert : Rapide orange (#E69F00), Tank bleu ciel (#56B4E9),
+ *   Volant rose vif (#FF77E9), Boss jaune clair (#F0E442).
+ * Affichage seul : aucun impact sur le moteur ni le score.
+ */
+export const colorblindOverrides: Partial<Record<ColorKey, string>> = {
+  up: '#56B4E9',
+  down: '#E69F00',
+  danger: '#E69F00',
+  ghost: '#56B4E9',
+  ghostBad: '#E69F00',
+  baseLine: '#E69F00',
+  hpRobot: '#56B4E9',
+  hpAlien: '#E69F00',
+  fast: '#E69F00',
+  tank: '#56B4E9',
+  flyer: '#FF77E9',
+  boss: '#F0E442',
+}
+
+/** Retourne la couleur active selon le mode daltonien (sans allocation). */
+export function themeColor(key: ColorKey, colorblind: boolean): string {
+  return colorblind ? (colorblindOverrides[key] ?? colors[key]) : colors[key]
+}
+
 /** Police pixel (Press Start 2P, licence OFL : assets/fonts/OFL-PressStart2P.txt), chargée dans app/_layout.tsx. */
 export const fonts = { pixel: 'PressStart2P' } as const
 

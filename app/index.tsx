@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { useFocusEffect, useRouter } from 'expo-router'
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
-import { colors, fonts, sizes, space } from '@/src/theme'
+import { colors, fonts, sizes, space, themeColor } from '@/src/theme'
 import { fetchDailyLevel, fmtPct, PROXY_URL } from '@/src/api/proxy'
 import { setDailyLevel } from '@/src/api/session'
 import { tokenText, alienNameFr, levelLabels, waveCountLabel } from '@/src/game/view'
@@ -13,7 +13,7 @@ import { Panel } from '@/components/panel'
 import { Logo3D } from '@/components/logo-3d'
 import { useTilt } from '@/components/use-tilt'
 import Animated, { FlipInXUp, FlipInYLeft, useAnimatedStyle } from 'react-native-reanimated'
-import { getSettings } from '@/src/settings'
+import { getSettings, subscribeSettings } from '@/src/settings'
 import { loadFirstRun } from '@/src/best'
 import { loadShouldAutoShowHelp } from '@/src/help'
 import { Screen } from '@/components/screen'
@@ -23,7 +23,6 @@ import { AppConfig } from '@/constants/app-config'
 import { formatError } from '@/utils/format-error'
 
 const short = (a: string) => `${a.slice(0, 4)}…${a.slice(-4)}`
-const ALIEN_COLOR: Record<string, string> = { rapide: colors.fast, tank: colors.tank, volant: colors.flyer }
 
 export default function HomeScreen() {
   const { account, connect, disconnect, signIn } = useMobileWallet()
@@ -31,6 +30,8 @@ export default function HomeScreen() {
   const [msg, setMsg] = useState<string | null>(null)
   const router = useRouter()
   const [hi] = useState(() => getSettings().quality !== 'low')
+  const [cb, setCb] = useState(() => getSettings().colorblind)
+  useEffect(() => subscribeSettings((s) => setCb(s.colorblind)), [])
   const tilt = useTilt(hi)
   const heroStyle = useAnimatedStyle(() => ({ transform: [{ translateX: -tilt.get() * sizes.logo3d.parallaxPx }] }))
 
@@ -193,7 +194,7 @@ export default function HomeScreen() {
             {level === null ? (
               <StateView kind="loading" message="Lecture des marchés CoinGecko" />
             ) : ok ? (
-              <DailyCard level={ok} />
+              <DailyCard level={ok} cb={cb} />
             ) : (
               <StateView
                 kind="offline"
@@ -215,10 +216,18 @@ export default function HomeScreen() {
   )
 }
 
-function DailyCard({ level }: { level: DailyLevel }) {
+function DailyCard({ level, cb }: { level: DailyLevel; cb: boolean }) {
   const labels = levelLabels(level)
   const sol = level.sol?.change24h ?? null
-  const solColor = sol === null ? colors.textDim : sol < 0 ? colors.down : colors.up
+  const upCol = themeColor('up', cb)
+  const downCol = themeColor('down', cb)
+  const bossCol = themeColor('boss', cb)
+  const alienCol: Record<string, string> = {
+    rapide: themeColor('fast', cb),
+    tank: themeColor('tank', cb),
+    volant: themeColor('flyer', cb),
+  }
+  const solColor = sol === null ? colors.textDim : sol < 0 ? downCol : upCol
   const waves = level.waves ?? []
   return (
     <View style={styles.card}>
@@ -229,14 +238,14 @@ function DailyCard({ level }: { level: DailyLevel }) {
           delay={sizes.ui3d.flipStaggerMs * 2}
           label="BOSS"
           value={level.boss ? 'OUI' : 'NON'}
-          color={level.boss ? colors.boss : colors.textDim}
+          color={level.boss ? bossCol : colors.textDim}
         />
       </View>
-      {level.bearMarket ? <Text style={[styles.badge, { color: colors.danger }]}>MARCHÉ BAISSIER</Text> : null}
+      {level.bearMarket ? <Text style={[styles.badge, { color: themeColor('danger', cb) }]}>MARCHÉ BAISSIER</Text> : null}
       <View style={styles.chips}>
         {waves.map((w, i) => {
           const l = labels.waves[i]
-          const ac = ALIEN_COLOR[w?.alienType ?? ''] ?? colors.textDim
+          const ac = alienCol[w?.alienType ?? ''] ?? colors.textDim
           return (
             <Animated.View
               key={i}
@@ -250,7 +259,7 @@ function DailyCard({ level }: { level: DailyLevel }) {
               <Text
                 style={[
                   styles.chipTok,
-                  { color: l?.down ? colors.down : l?.down === false ? colors.up : colors.textDim },
+                  { color: l?.down ? downCol : l?.down === false ? upCol : colors.textDim },
                 ]}
                 numberOfLines={1}
               >
@@ -263,7 +272,7 @@ function DailyCard({ level }: { level: DailyLevel }) {
       {level.boss ? (
         <Text style={styles.small}>
           Rug Mothership :{' '}
-          <Text style={{ color: colors.boss }}>
+          <Text style={{ color: bossCol }}>
             {labels.boss ? labels.boss.symbol + ' ' + labels.boss.pct : (level.boss.token?.symbol ?? 'n/d')}
           </Text>
         </Text>
@@ -271,7 +280,7 @@ function DailyCard({ level }: { level: DailyLevel }) {
       {(level.robotBuffs ?? []).map((b) => (
         <Text key={b.robot} style={styles.small}>
           Bonus {b.robot} :{' '}
-          <Text style={{ color: colors.up }}>
+          <Text style={{ color: upCol }}>
             {(b.token?.symbol ?? 'n/d').toUpperCase()} {fmtPct(b.token?.change24h)}
           </Text>
         </Text>

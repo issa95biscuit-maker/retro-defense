@@ -3,7 +3,8 @@ import { NeonButton } from '@/components/neon-button'
 import { waveCleared, waveTitle, type Hud } from '@/src/game/hud'
 import type { AlienType } from '@/src/game/level-types'
 import { tokenText, alienNameFr, speedButtonLabel, type TokenLabel } from '@/src/game/view'
-import { colors, fonts, sizes } from '@/src/theme'
+import { getSettings } from '@/src/settings'
+import { colors, fonts, sizes, themeColor } from '@/src/theme'
 
 interface Props {
   hud: Hud
@@ -32,22 +33,26 @@ export function GameTopBar({
   onPause,
 }: Props) {
   const cleared = waveCleared(hud)
+  const cb = getSettings().colorblind
+  const upCol = themeColor('up', cb)
+  const downCol = themeColor('down', cb)
+  const bossCol = themeColor('boss', cb)
   return (
     <View style={styles.topBar}>
       <NeonButton small variant="ghost" title="✕" accessibilityLabel="Mettre en pause et quitter" onPress={onQuit} />
       <View style={styles.waveBox}>
         <Text style={styles.waveText} numberOfLines={1}>
-          <Text style={cleared ? { color: colors.up } : null}>{waveTitle(hud)}</Text>
+          <Text style={cleared ? { color: upCol } : null}>{waveTitle(hud)}</Text>
           {waveLabel ? (
             <Text
-              style={{ color: waveLabel.down ? colors.down : waveLabel.down === false ? colors.up : colors.textDim }}
+              style={{ color: waveLabel.down ? downCol : waveLabel.down === false ? upCol : colors.textDim }}
             >
               {'  '}
               {tokenText(waveLabel)}
               {waveAlien ? ' · ' + alienNameFr(waveAlien) : ''}
             </Text>
           ) : null}
-          {hud.bossOnField ? <Text style={{ color: colors.boss }}>{'  '}BOSS</Text> : null}
+          {hud.bossOnField ? <Text style={{ color: bossCol }}>{'  '}BOSS</Text> : null}
         </Text>
         <Text style={styles.dimSmall} numberOfLines={1}>
           {levelTitle} · Score {hud.score} · {hud.kills} éliminés

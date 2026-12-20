@@ -13,10 +13,18 @@ export interface Settings {
   sound: boolean
   /** Musique de fond. */
   music: boolean
+  /** Mode daltonien : palette à fort contraste (bleu / orange, aliens et variations distincts). */
+  colorblind: boolean
 }
 
 const KEY = 'rd:settings:v1'
-export const DEFAULT_SETTINGS: Settings = { haptics: true, quality: 'high', sound: true, music: true }
+export const DEFAULT_SETTINGS: Settings = {
+  haptics: true,
+  quality: 'high',
+  sound: true,
+  music: true,
+  colorblind: false,
+}
 let current: Settings = { ...DEFAULT_SETTINGS }
 const listeners = new Set<(s: Settings) => void>()
 
@@ -42,6 +50,7 @@ export function parseSettings(raw: string | null): Settings {
       quality: p.quality === 'low' || p.quality === 'high' ? p.quality : DEFAULT_SETTINGS.quality,
       sound: bool(p.sound, DEFAULT_SETTINGS.sound),
       music: bool(p.music, DEFAULT_SETTINGS.music),
+      colorblind: bool(p.colorblind, DEFAULT_SETTINGS.colorblind),
     }
   } catch {
     return { ...DEFAULT_SETTINGS }

@@ -11,20 +11,27 @@ import {
   type SkPath,
   type SkShader,
 } from '@shopify/react-native-skia'
-import { colors, sizes } from '@/src/theme'
+import { getSettings } from '@/src/settings'
+import { sizes, themeColor, type ColorKey } from '@/src/theme'
 
 /**
  * Objets Skia créés UNE seule fois (peintures, couleurs, formes unitaires) pour ne rien allouer
  * dans la boucle de rendu. Les formes sont définies dans une case de taille 1 centrée sur (0, 0)
  * et dessinées avec canvas.translate + canvas.scale.
  */
-export type ColorKey = keyof typeof colors
+export type { ColorKey }
 
 let colorCache: Partial<Record<ColorKey, SkColor>> = {}
+let colorblindCached = false
 export function col(k: ColorKey): SkColor {
+  const cb = getSettings().colorblind
+  if (cb !== colorblindCached) {
+    colorblindCached = cb
+    colorCache = {}
+  }
   let c = colorCache[k]
   if (!c) {
-    c = Skia.Color(colors[k])
+    c = Skia.Color(themeColor(k, cb))
     colorCache[k] = c
   }
   return c

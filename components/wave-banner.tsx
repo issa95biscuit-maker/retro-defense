@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Animated, StyleSheet, Text, View } from 'react-native'
-import { colors, fonts, sizes, space } from '@/src/theme'
+import { getSettings } from '@/src/settings'
+import { colors, fonts, sizes, space, themeColor } from '@/src/theme'
 
 export interface BannerData {
   /** Change à chaque nouvelle bannière : relance l'animation. */
@@ -31,8 +32,9 @@ export function WaveBanner({ banner }: { banner: BannerData | null }) {
   }, [id, anim])
 
   if (!banner) return null
-  const tone = banner.boss ? colors.boss : colors.warn
-  const tokenColor = banner.down ? colors.down : banner.down === false ? colors.up : colors.textDim
+  const cb = getSettings().colorblind
+  const tone = banner.boss ? themeColor('boss', cb) : colors.warn
+  const tokenColor = banner.down ? themeColor('down', cb) : banner.down === false ? themeColor('up', cb) : colors.textDim
   const opacity = anim.interpolate({ inputRange: [0, 1, 2], outputRange: [0, 1, 0] })
   const translateY = anim.interpolate({ inputRange: [0, 1, 2], outputRange: [-24, 0, -12] })
   const scale = anim.interpolate({ inputRange: [0, 0.6, 1, 2], outputRange: [0.8, 1.08, 1, 1] })

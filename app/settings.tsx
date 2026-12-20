@@ -75,6 +75,16 @@ export default function SettingsScreen() {
             </Text>
           </Panel>
           <Panel>
+            <Toggle
+              label="Mode daltonien"
+              value={st.colorblind}
+              onChange={(v) => void updateSettings({ colorblind: v })}
+            />
+            <Text style={styles.dim}>
+              Palette bleu / orange à fort contraste (aliens, hausse/baisse, grille).
+            </Text>
+          </Panel>
+          <Panel>
             <Toggle label="Son" value={st.sound} onChange={(v) => void updateSettings({ sound: v })} />
             <Toggle label="Musique" value={st.music} onChange={(v) => void updateSettings({ music: v })} />
           </Panel>
