@@ -11,7 +11,7 @@ import { Screen } from '@/components/screen'
 import { PROXY_URL } from '@/src/api/proxy'
 import { haptic } from '@/src/render/haptics'
 import { getSettings, subscribeSettings, updateSettings } from '@/src/settings'
-import { colors, fonts, sizes, space } from '@/src/theme'
+import { colors, fonts, scaledFont, sizes, space, type TextSize } from '@/src/theme'
 import { ellipsify } from '@/src/wallet-format'
 
 /** Réglages : vibrations, son (n/d), wallet, mentions, version. Persistés avec AsyncStorage. */
@@ -20,6 +20,8 @@ export default function SettingsScreen() {
   const { account, disconnect } = useMobileWallet()
   const [st, setSt] = useState(getSettings())
   const haptics = st.haptics
+  const txtSize = { fontSize: scaledFont(sizes.font.md, st.textSize) }
+  const dimSize = { fontSize: scaledFont(sizes.font.sm, st.textSize) }
   const [msg, setMsg] = useState<string | null>(null)
   const version = Constants.expoConfig?.version ?? 'n/d'
 
@@ -41,7 +43,7 @@ export default function SettingsScreen() {
           <PixelTitle size="lg">RÉGLAGES</PixelTitle>
           <Panel>
             <View style={styles.line}>
-              <Text style={styles.txt}>Vibrations</Text>
+              <Text style={[styles.txt, txtSize]}>Vibrations</Text>
               <Switch
                 accessibilityLabel="Vibrations"
                 value={haptics}
@@ -56,7 +58,7 @@ export default function SettingsScreen() {
           </Panel>
           <Panel>
             <View style={styles.line}>
-              <Text style={styles.txt}>Qualité graphique</Text>
+              <Text style={[styles.txt, txtSize]}>Qualité graphique</Text>
               <View style={styles.seg} accessibilityRole="radiogroup">
                 {(['high', 'low'] as const).map((q) => (
                   <NeonButton
@@ -70,7 +72,7 @@ export default function SettingsScreen() {
                 ))}
               </View>
             </View>
-            <Text style={styles.dim}>
+            <Text style={[styles.dim, dimSize]}>
               Basse : sans brouillard, halos, horizon animé ni reflets (téléphones modestes).
             </Text>
           </Panel>
@@ -78,15 +80,34 @@ export default function SettingsScreen() {
             <Toggle
               label="Mode daltonien"
               value={st.colorblind}
+              textSize={st.textSize}
               onChange={(v) => void updateSettings({ colorblind: v })}
             />
-            <Text style={styles.dim}>
+            <Text style={[styles.dim, dimSize]}>
               Palette bleu / orange à fort contraste (aliens, hausse/baisse, grille).
+            </Text>
+            <View style={styles.line}>
+              <Text style={[styles.txt, txtSize]}>Taille du texte</Text>
+              <View style={styles.seg} accessibilityRole="radiogroup">
+                {(['normal', 'large'] as const).map((t) => (
+                  <NeonButton
+                    key={t}
+                    small
+                    variant={st.textSize === t ? 'primary' : 'ghost'}
+                    title={t === 'normal' ? 'NORMALE' : 'GRANDE'}
+                    accessibilityLabel={'Taille du texte ' + (t === 'normal' ? 'normale' : 'grande')}
+                    onPress={() => void updateSettings({ textSize: t })}
+                  />
+                ))}
+              </View>
+            </View>
+            <Text style={[styles.dim, dimSize]}>
+              Grande : agrandit les textes et indications (+20 %, sans toucher au score).
             </Text>
           </Panel>
           <Panel>
-            <Toggle label="Son" value={st.sound} onChange={(v) => void updateSettings({ sound: v })} />
-            <Toggle label="Musique" value={st.music} onChange={(v) => void updateSettings({ music: v })} />
+            <Toggle label="Son" value={st.sound} textSize={st.textSize} onChange={(v) => void updateSettings({ sound: v })} />
+            <Toggle label="Musique" value={st.music} textSize={st.textSize} onChange={(v) => void updateSettings({ music: v })} />
           </Panel>
           <NeonButton
             small
@@ -103,7 +124,7 @@ export default function SettingsScreen() {
         </View>
         <View style={styles.col}>
           <Panel title="WALLET" tone="magenta">
-            <Text style={styles.txt}>{account ? ellipsify(account.address.toBase58()) : 'Non connecté'}</Text>
+            <Text style={[styles.txt, txtSize]}>{account ? ellipsify(account.address.toBase58()) : 'Non connecté'}</Text>
             {account ? (
               <NeonButton
                 small
@@ -113,12 +134,12 @@ export default function SettingsScreen() {
                 onPress={() => void onDisconnect()}
               />
             ) : null}
-            {msg ? <Text style={styles.dim}>{msg}</Text> : null}
+            {msg ? <Text style={[styles.dim, dimSize]}>{msg}</Text> : null}
           </Panel>
           <Panel title="À PROPOS">
             <Text style={styles.about}>RETRO Defense · version {version}</Text>
-            <Text style={styles.dim}>Classement : {PROXY_URL ? 'proxy configuré' : 'proxy non configuré (n/d)'}</Text>
-            <Text style={styles.dim}>Données de marché : écosystème Solana, mises à jour chaque jour (UTC).</Text>
+            <Text style={[styles.dim, dimSize]}>Classement : {PROXY_URL ? 'proxy configuré' : 'proxy non configuré (n/d)'}</Text>
+            <Text style={[styles.dim, dimSize]}>Données de marché : écosystème Solana, mises à jour chaque jour (UTC).</Text>
             <Disclaimer />
             <CoinGeckoAttribution />
           </Panel>
@@ -128,10 +149,20 @@ export default function SettingsScreen() {
   )
 }
 
-function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
+function Toggle({
+  label,
+  value,
+  textSize,
+  onChange,
+}: {
+  label: string
+  value: boolean
+  textSize: TextSize
+  onChange: (v: boolean) => void
+}) {
   return (
     <View style={styles.line}>
-      <Text style={styles.txt}>{label}</Text>
+      <Text style={[styles.txt, { fontSize: scaledFont(sizes.font.md, textSize) }]}>{label}</Text>
       <Switch
         accessibilityLabel={label}
         value={value}

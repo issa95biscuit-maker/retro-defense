@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { useFocusEffect, useRouter } from 'expo-router'
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
-import { colors, fonts, sizes, space, themeColor } from '@/src/theme'
+import { colors, fonts, scaledFont, sizes, space, themeColor, type TextSize } from '@/src/theme'
 import { fetchDailyLevel, fmtPct, PROXY_URL } from '@/src/api/proxy'
 import { setDailyLevel } from '@/src/api/session'
 import { tokenText, alienNameFr, levelLabels, waveCountLabel } from '@/src/game/view'
@@ -31,7 +31,17 @@ export default function HomeScreen() {
   const router = useRouter()
   const [hi] = useState(() => getSettings().quality !== 'low')
   const [cb, setCb] = useState(() => getSettings().colorblind)
-  useEffect(() => subscribeSettings((s) => setCb(s.colorblind)), [])
+  const [textSize, setTextSize] = useState(() => getSettings().textSize)
+  useEffect(
+    () =>
+      subscribeSettings((s) => {
+        setCb(s.colorblind)
+        setTextSize(s.textSize)
+      }),
+    [],
+  )
+  const smFont = { fontSize: scaledFont(sizes.font.sm, textSize) }
+  const xsFont = { fontSize: scaledFont(sizes.font.xs, textSize) }
   const tilt = useTilt(hi)
   const heroStyle = useAnimatedStyle(() => ({ transform: [{ translateX: -tilt.get() * sizes.logo3d.parallaxPx }] }))
 
@@ -105,7 +115,7 @@ export default function HomeScreen() {
       <View style={styles.row}>
         <View style={styles.left}>
           <Logo3D hi={hi} tiltX={tilt} />
-          <Text style={styles.tag}>Robots contre aliens · le marché crée ton niveau du jour</Text>
+          <Text style={[styles.tag, smFont]}>Robots contre aliens · le marché crée ton niveau du jour</Text>
           <Animated.View style={heroStyle}>
             <HeroArt />
           </Animated.View>
@@ -117,7 +127,7 @@ export default function HomeScreen() {
                 accessibilityLabel="Commencer par l’Entraînement"
                 onPress={() => play('training')}
               />
-              <Text style={styles.start}>Commence ici : une partie d’entraînement pour apprendre.</Text>
+              <Text style={[styles.start, smFont]}>Commence ici : une partie d’entraînement pour apprendre.</Text>
             </>
           ) : (
             <>
@@ -129,7 +139,7 @@ export default function HomeScreen() {
                 onPress={() => play('daily')}
               />
               {!ok ? (
-                <Text style={styles.hint}>
+                <Text style={[styles.hint, xsFont]}>
                   {level === null
                     ? 'Chargement du niveau du jour…'
                     : 'Niveau du jour indisponible : lance l’Entraînement.'}
@@ -186,7 +196,7 @@ export default function HomeScreen() {
             accessibilityLabel={account ? 'Déconnecter le wallet' : 'Connecter le wallet'}
             onPress={() => void onConnect()}
           />
-          {msg ? <Text style={styles.hint}>{msg}</Text> : null}
+          {msg ? <Text style={[styles.hint, xsFont]}>{msg}</Text> : null}
         </View>
 
         <View style={styles.right}>
@@ -194,7 +204,7 @@ export default function HomeScreen() {
             {level === null ? (
               <StateView kind="loading" message="Lecture des marchés CoinGecko" />
             ) : ok ? (
-              <DailyCard level={ok} cb={cb} />
+              <DailyCard level={ok} cb={cb} textSize={textSize} />
             ) : (
               <StateView
                 kind="offline"
@@ -208,7 +218,7 @@ export default function HomeScreen() {
               />
             )}
           </Panel>
-          <CoinGeckoAttribution style={styles.attr} />
+          <CoinGeckoAttribution style={[styles.attr, smFont]} />
         </View>
       </View>
       <Disclaimer />
@@ -216,7 +226,9 @@ export default function HomeScreen() {
   )
 }
 
-function DailyCard({ level, cb }: { level: DailyLevel; cb: boolean }) {
+function DailyCard({ level, cb, textSize }: { level: DailyLevel; cb: boolean; textSize: TextSize }) {
+  const smFont = { fontSize: scaledFont(sizes.font.sm, textSize) }
+  const xsFont = { fontSize: scaledFont(sizes.font.xs, textSize) }
   const labels = levelLabels(level)
   const sol = level.sol?.change24h ?? null
   const upCol = themeColor('up', cb)
@@ -259,6 +271,7 @@ function DailyCard({ level, cb }: { level: DailyLevel; cb: boolean }) {
               <Text
                 style={[
                   styles.chipTok,
+                  xsFont,
                   { color: l?.down ? downCol : l?.down === false ? upCol : colors.textDim },
                 ]}
                 numberOfLines={1}
@@ -270,7 +283,7 @@ function DailyCard({ level, cb }: { level: DailyLevel; cb: boolean }) {
         })}
       </View>
       {level.boss ? (
-        <Text style={styles.small}>
+        <Text style={[styles.small, smFont]}>
           Rug Mothership :{' '}
           <Text style={{ color: bossCol }}>
             {labels.boss ? labels.boss.symbol + ' ' + labels.boss.pct : (level.boss.token?.symbol ?? 'n/d')}
@@ -278,14 +291,14 @@ function DailyCard({ level, cb }: { level: DailyLevel; cb: boolean }) {
         </Text>
       ) : null}
       {(level.robotBuffs ?? []).map((b) => (
-        <Text key={b.robot} style={styles.small}>
+        <Text key={b.robot} style={[styles.small, smFont]}>
           Bonus {b.robot} :{' '}
           <Text style={{ color: upCol }}>
             {(b.token?.symbol ?? 'n/d').toUpperCase()} {fmtPct(b.token?.change24h)}
           </Text>
         </Text>
       ))}
-      <Text style={styles.dim}>
+      <Text style={[styles.dim, xsFont]}>
         {level.date} (UTC) · données {level.dataTimestamp ? level.dataTimestamp.slice(0, 16).replace('T', ' ') : 'n/d'}
       </Text>
       {level.stale ? <Text style={{ color: colors.warn }}>Données d’hier : source indisponible</Text> : null}

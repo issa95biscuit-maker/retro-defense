@@ -134,6 +134,15 @@ export function themeColor(key: ColorKey, colorblind: boolean): string {
   return colorblind ? (colorblindOverrides[key] ?? colors[key]) : colors[key]
 }
 
+/** Facteur de taille de police réglable dans Réglages (accessibilité, affichage seul : aucun impact sur le score). */
+export const textScale = { normal: 1, large: 1.2 } as const
+export type TextSize = keyof typeof textScale
+
+/** Retourne la taille de police mise à l'échelle (arrondie au pixel entier). */
+export function scaledFont(base: number, size: TextSize): number {
+  return Math.round(base * textScale[size])
+}
+
 /** Police pixel (Press Start 2P, licence OFL : assets/fonts/OFL-PressStart2P.txt), chargée dans app/_layout.tsx. */
 export const fonts = { pixel: 'PressStart2P' } as const
 

@@ -63,7 +63,7 @@ import { resetCamera, screenToCell, startCrtOff, triggerCamera } from '@/src/ren
 import { computeBoardView, projectPoint, type BoardView } from '@/src/render/projection'
 import { getSettings } from '@/src/settings'
 import { PictureCanvas, type PictureSink } from '@/src/render/PictureCanvas'
-import { colors, fonts, sizes, space } from '@/src/theme'
+import { colors, fonts, scaledFont, sizes, space } from '@/src/theme'
 
 const G = sizes.game
 const ROBOTS: RobotType[] = ['generator', 'laser', 'shield']
@@ -581,7 +581,9 @@ function GameView({ setup }: { setup: Setup }) {
             />
           ))}
           <View style={styles.hudFooter}>
-            <Text style={styles.hudHelp}>Appui long : recycler (+50 %)</Text>
+            <Text style={[styles.hudHelp, { fontSize: scaledFont(G.hudHelpFont, getSettings().textSize) }]}>
+              Appui long : recycler (+50 %)
+            </Text>
             <CoinGeckoAttribution />
           </View>
         </View>
@@ -600,13 +602,19 @@ function GameView({ setup }: { setup: Setup }) {
           <WaveBanner banner={banner} />
           {hud.hint && !cockpitOpen ? (
             <View pointerEvents="none" style={styles.hint}>
-              <Text style={styles.hintTitle}>Touche une case de la grille pour poser le robot choisi</Text>
-              <Text style={styles.hintText}>{placementHint(selected)}</Text>
+              <Text style={[styles.hintTitle, { fontSize: scaledFont(sizes.font.sm, getSettings().textSize) }]}>
+                Touche une case de la grille pour poser le robot choisi
+              </Text>
+              <Text style={[styles.hintText, { fontSize: scaledFont(sizes.font.sm, getSettings().textSize) }]}>
+                {placementHint(selected)}
+              </Text>
             </View>
           ) : null}
           {toast ? (
             <View pointerEvents="none" style={styles.toast}>
-              <Text style={styles.toastText}>{toast}</Text>
+              <Text style={[styles.toastText, { fontSize: scaledFont(sizes.font.sm, getSettings().textSize) }]}>
+                {toast}
+              </Text>
             </View>
           ) : null}
           {hud.status !== 'playing' ? (

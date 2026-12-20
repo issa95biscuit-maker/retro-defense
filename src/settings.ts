@@ -1,4 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
+import type { TextSize } from './theme'
+
+export type { TextSize } from './theme'
 
 /**
  * Réglages persistés (AsyncStorage). Lecture synchrone via getSettings() après loadSettings().
@@ -15,6 +18,8 @@ export interface Settings {
   music: boolean
   /** Mode daltonien : palette à fort contraste (bleu / orange, aliens et variations distincts). */
   colorblind: boolean
+  /** Taille de police de l'interface : 'large' agrandit les textes (+20 %) sans toucher au score. */
+  textSize: TextSize
 }
 
 const KEY = 'rd:settings:v1'
@@ -24,6 +29,7 @@ export const DEFAULT_SETTINGS: Settings = {
   sound: true,
   music: true,
   colorblind: false,
+  textSize: 'normal',
 }
 let current: Settings = { ...DEFAULT_SETTINGS }
 const listeners = new Set<(s: Settings) => void>()
@@ -51,6 +57,7 @@ export function parseSettings(raw: string | null): Settings {
       sound: bool(p.sound, DEFAULT_SETTINGS.sound),
       music: bool(p.music, DEFAULT_SETTINGS.music),
       colorblind: bool(p.colorblind, DEFAULT_SETTINGS.colorblind),
+      textSize: p.textSize === 'large' || p.textSize === 'normal' ? p.textSize : DEFAULT_SETTINGS.textSize,
     }
   } catch {
     return { ...DEFAULT_SETTINGS }

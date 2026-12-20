@@ -11,7 +11,8 @@ import { ScoreSubmit } from '@/components/score-submit'
 import { getDailyLevel } from '@/src/api/session'
 import { markTrainingDone, recordBest, type BestUpdate } from '@/src/best'
 import { buildShareText, scoreBreakdown } from '@/src/game/view'
-import { colors, fonts, sizes, space } from '@/src/theme'
+import { getSettings, subscribeSettings } from '@/src/settings'
+import { colors, fonts, scaledFont, sizes, space, type TextSize } from '@/src/theme'
 
 const int = (v: string | string[] | undefined): number => {
   const n = Number(Array.isArray(v) ? v[0] : v)
@@ -58,6 +59,10 @@ export default function ResultsScreen() {
   )
   const shown = useCountUp(b.total)
   const [best, setBest] = useState<BestUpdate | null>(null)
+  const [textSize, setTextSize] = useState(() => getSettings().textSize)
+  useEffect(() => subscribeSettings((s) => setTextSize(s.textSize)), [])
+  const smFont = { fontSize: scaledFont(sizes.font.sm, textSize) }
+  const mdFont = { fontSize: scaledFont(sizes.font.md, textSize) }
   const recorded = useRef(false)
   useEffect(() => {
     if (recorded.current) return
@@ -93,12 +98,12 @@ export default function ResultsScreen() {
               {victory ? 'VICTOIRE !' : 'DÉFAITE'}
             </PixelTitle>
           </Animated.View>
-          <Text style={styles.dim}>
+          <Text style={[styles.dim, smFont]}>
             {mode === 'daily' ? `Niveau du jour ${date ?? 'n/d'} (UTC)` : 'Entraînement'} · vagues {int(p.waves)}/
             {int(p.totalWaves)}
           </Text>
           {tip ? (
-            <Text style={styles.tip} accessibilityRole="text">
+            <Text style={[styles.tip, mdFont]} accessibilityRole="text">
               💡 {tip}
             </Text>
           ) : null}
@@ -111,7 +116,7 @@ export default function ResultsScreen() {
               ★ NOUVEAU RECORD ★
             </Text>
           ) : best && best.previous !== null ? (
-            <Text style={styles.dim}>Meilleur score : {best.best} pts</Text>
+            <Text style={[styles.dim, smFont]}>Meilleur score : {best.best} pts</Text>
           ) : null}
           <NeonButton
             title="REJOUER"
@@ -132,12 +137,12 @@ export default function ResultsScreen() {
           </View>
         </View>
         <Panel title="DÉTAIL DU SCORE" tone="warn" style={styles.col}>
-          <Line label={`Aliens éliminés (${b.kills} × 10)`} value={b.killPoints} />
-          <Line label="Énergie restante" value={b.energy} />
-          <Line label="Bonus victoire" value={b.victoryPoints} />
-          <Line label="Points Cockpit" value={b.cockpitPoints} />
+          <Line label={`Aliens éliminés (${b.kills} × 10)`} value={b.killPoints} textSize={textSize} />
+          <Line label="Énergie restante" value={b.energy} textSize={textSize} />
+          <Line label="Bonus victoire" value={b.victoryPoints} textSize={textSize} />
+          <Line label="Points Cockpit" value={b.cockpitPoints} textSize={textSize} />
           <View style={styles.sep} />
-          <Line label="Total" value={b.total} strong />
+          <Line label="Total" value={b.total} strong textSize={textSize} />
           <ScoreSubmit score={b.total} date={date} mode={mode} />
           <Disclaimer style={styles.disclaimer} />
           <CoinGeckoAttribution />
@@ -147,11 +152,22 @@ export default function ResultsScreen() {
   )
 }
 
-function Line({ label, value, strong }: { label: string; value: number; strong?: boolean }) {
+function Line({
+  label,
+  value,
+  strong,
+  textSize,
+}: {
+  label: string
+  value: number
+  strong?: boolean
+  textSize: TextSize
+}) {
+  const mdFont = { fontSize: scaledFont(sizes.font.md, textSize) }
   return (
     <View style={styles.line} accessible accessibilityLabel={label + ' ' + value}>
-      <Text style={[styles.txt, strong && styles.strong]}>{label}</Text>
-      <Text style={[styles.txt, strong && styles.strong]}>{value}</Text>
+      <Text style={[styles.txt, mdFont, strong && styles.strong]}>{label}</Text>
+      <Text style={[styles.txt, mdFont, strong && styles.strong]}>{value}</Text>
     </View>
   )
 }

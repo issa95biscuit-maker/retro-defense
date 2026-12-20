@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals'
-import { colorblindOverrides, colors, themeColor, type ColorKey } from './theme'
+import { colorblindOverrides, colors, scaledFont, sizes, textScale, themeColor, type ColorKey } from './theme'
 
 describe('palette et mode daltonien', () => {
   it('retourne les couleurs par défaut quand le mode daltonien est inactif', () => {
@@ -28,5 +28,22 @@ describe('palette et mode daltonien', () => {
     for (const hex of Object.values(colorblindOverrides)) {
       expect(hex).toMatch(/^#[0-9A-F]{6}$/i)
     }
+  })
+})
+
+describe('taille de police réglable', () => {
+  it('conserve la taille exacte en mode normal', () => {
+    for (const v of Object.values(sizes.font)) {
+      expect(scaledFont(v, 'normal')).toBe(v)
+    }
+  })
+
+  it('agrandit nettement les polices en mode grande taille (+20 %)', () => {
+    expect(textScale.large).toBeGreaterThan(textScale.normal)
+    for (const v of Object.values(sizes.font)) {
+      expect(scaledFont(v, 'large')).toBeGreaterThan(v)
+      expect(Number.isInteger(scaledFont(v, 'large'))).toBe(true)
+    }
+    expect(scaledFont(15, 'large')).toBe(18)
   })
 })

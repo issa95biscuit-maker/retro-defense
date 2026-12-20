@@ -11,7 +11,8 @@ import { Screen } from '@/components/screen'
 import { StateView } from '@/components/state-view'
 import Animated, { FlipInXUp } from 'react-native-reanimated'
 import { fetchLeaderboard, utcToday, type LeaderboardResult } from '@/src/api/proxy'
-import { colors, fonts, sizes, space } from '@/src/theme'
+import { getSettings, subscribeSettings } from '@/src/settings'
+import { colors, fonts, scaledFont, sizes, space } from '@/src/theme'
 
 const RANK_COLOR = [colors.gold, colors.silver, colors.bronze]
 
@@ -22,6 +23,10 @@ export default function LeaderboardScreen() {
   const me = account ? account.address.toBase58() : null
   const [date] = useState(utcToday)
   const [res, setRes] = useState<LeaderboardResult | null>(null)
+  const [textSize, setTextSize] = useState(() => getSettings().textSize)
+  useEffect(() => subscribeSettings((s) => setTextSize(s.textSize)), [])
+  const smFont = { fontSize: scaledFont(sizes.font.sm, textSize) }
+  const mdFont = { fontSize: scaledFont(sizes.font.md, textSize) }
 
   useEffect(() => {
     let alive = true
@@ -42,8 +47,8 @@ export default function LeaderboardScreen() {
       <View style={styles.row}>
         <View style={styles.side}>
           <PixelTitle size="lg">CLASSEMENT</PixelTitle>
-          <Text style={styles.dim}>Jour (UTC) : {date}</Text>
-          <Text style={styles.dim}>{me ? 'Votre wallet : ' + ellipsify(me) : 'Wallet non connecté'}</Text>
+          <Text style={[styles.dim, smFont]}>Jour (UTC) : {date}</Text>
+          <Text style={[styles.dim, smFont]}>{me ? 'Votre wallet : ' + ellipsify(me) : 'Wallet non connecté'}</Text>
           {myRow ? (
             <Text style={styles.mineRank} accessibilityLabel={'Votre rang : ' + myRow.rank}>
               VOTRE RANG #{myRow.rank}
@@ -88,7 +93,7 @@ export default function LeaderboardScreen() {
                     accessibilityLabel={`Rang ${item.rank}, ${mine ? 'vous' : ellipsify(item.wallet)}, ${item.score} points`}
                   >
                     <Text style={[styles.rank, { color: medal ?? colors.textDim }]}>#{item.rank}</Text>
-                    <Text style={[styles.wallet, mine && styles.mineText]} numberOfLines={1}>
+                    <Text style={[styles.wallet, mdFont, mine && styles.mineText]} numberOfLines={1}>
                       {ellipsify(item.wallet)}
                       {mine ? '  (vous)' : ''}
                     </Text>

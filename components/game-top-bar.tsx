@@ -4,7 +4,7 @@ import { waveCleared, waveTitle, type Hud } from '@/src/game/hud'
 import type { AlienType } from '@/src/game/level-types'
 import { tokenText, alienNameFr, speedButtonLabel, type TokenLabel } from '@/src/game/view'
 import { getSettings } from '@/src/settings'
-import { colors, fonts, sizes, themeColor } from '@/src/theme'
+import { colors, fonts, scaledFont, sizes, themeColor } from '@/src/theme'
 
 interface Props {
   hud: Hud
@@ -33,7 +33,7 @@ export function GameTopBar({
   onPause,
 }: Props) {
   const cleared = waveCleared(hud)
-  const cb = getSettings().colorblind
+  const { colorblind: cb, textSize } = getSettings()
   const upCol = themeColor('up', cb)
   const downCol = themeColor('down', cb)
   const bossCol = themeColor('boss', cb)
@@ -54,7 +54,7 @@ export function GameTopBar({
           ) : null}
           {hud.bossOnField ? <Text style={{ color: bossCol }}>{'  '}BOSS</Text> : null}
         </Text>
-        <Text style={styles.dimSmall} numberOfLines={1}>
+        <Text style={[styles.dimSmall, { fontSize: scaledFont(sizes.font.xs, textSize) }]} numberOfLines={1}>
           {levelTitle} · Score {hud.score} · {hud.kills} éliminés
           {hud.wave > 0 && hud.aliensLeft > 0 ? (
             <Text style={styles.aliensLeft} accessibilityLabel={`${hud.aliensLeft} aliens restants`}>
