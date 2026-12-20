@@ -6,6 +6,7 @@ import {
   hudKey,
   hudKeyFor,
   newlyReady,
+  pauseSummary,
   readyRobots,
   snapshot,
   waveCleared,
@@ -111,5 +112,12 @@ describe('readyRobots / newlyReady', () => {
     expect(newlyReady(readyRobots(rich), readyRobots(poor), 'playing')).toEqual([])
     expect(newlyReady(null, readyRobots(rich), 'playing')).toEqual([])
     expect(newlyReady(readyRobots(poor), readyRobots(rich), 'victory')).toEqual([])
+  })
+})
+
+describe('pauseSummary', () => {
+  it('résume la progression en préparation et en cours de vague', () => {
+    expect(pauseSummary({ wave: 0, totalWaves: 5, score: 0, energy: 100 })).toBe('Préparation · Score 0 · ⚡ 100')
+    expect(pauseSummary({ wave: 3, totalWaves: 6, score: 420, energy: 75 })).toBe('Vague 3/6 · Score 420 · ⚡ 75')
   })
 })

@@ -153,3 +153,9 @@ export function newlyReady(
   if (!prev || status !== 'playing') return []
   return PALETTE.filter((t) => next[t] && !prev[t])
 }
+
+/** Résumé court affiché sur l'écran de pause (vague, score, énergie). Affichage seulement. */
+export function pauseSummary(h: Pick<Hud, 'wave' | 'totalWaves' | 'score' | 'energy'>): string {
+  const wave = h.wave === 0 ? 'Préparation' : `Vague ${h.wave}/${h.totalWaves}`
+  return `${wave} · Score ${h.score} · ⚡ ${h.energy}`
+}
