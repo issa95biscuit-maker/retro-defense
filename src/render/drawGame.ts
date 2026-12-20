@@ -18,6 +18,8 @@ import {
   popScale,
   popupProgress,
   popups,
+  recycleHold,
+  recycleHoldProgress,
   rings,
   shakeOffset,
   streak,
@@ -142,7 +144,7 @@ export function drawGame(canvas: SkCanvas, s: GameState, v: BoardView, now: numb
   }
   if ((frameNo & 31) === 0) sweepTracked(frameNo)
 
-  drawFx(canvas, v, now)
+  drawFx(canvas, s, v, now)
   canvas.restore()
 
   drawCombo(canvas, v, now)
@@ -236,6 +238,7 @@ function drawFloor(canvas: SkCanvas, s: GameState, v: BoardView, now: number, se
   if (s.status === 'playing') drawArrivalWarnings(canvas, s, v, now, k)
   if (s.status === 'playing') drawBaseThreats(canvas, s, v, now, k)
   if (selected && s.status === 'playing') drawPlacementGhosts(canvas, s, v, now, selected)
+  if (s.status === 'playing' && !s.paused) drawRecycleCell(canvas, s, now, k)
   canvas.restore()
 }
 
@@ -309,6 +312,30 @@ function drawPlacementGhosts(canvas: SkCanvas, s: GameState, v: BoardView, now: 
   }
 }
 
+/** Case en cours d'appui long pour recycler : remplissage doré progressif + cadre (visuel seul). */
+function hasHeldRobot(s: GameState): boolean {
+  if (!recycleHold.active) return false
+  for (const r of s.robots) {
+    if (r.lane === recycleHold.lane && r.col === recycleHold.col) return true
+  }
+  return false
+}
+
+function drawRecycleCell(canvas: SkCanvas, s: GameState, now: number, k: number): void {
+  const prog = recycleHoldProgress(now)
+  if (prog <= 0 || !hasHeldRobot(s)) return
+  const p = getPaints()
+  const sh = getShapes()
+  const inset = 0.05
+  const span = 1 - 2 * inset
+  fillShape(canvas, sh.unitRect, recycleHold.col + inset, recycleHold.lane + inset, span, span, 'gold', F.recycleHoldAlpha * (0.25 + 0.75 * prog))
+  p.stroke.setStrokeWidth(2.5 * k)
+  canvas.drawRect(
+    Skia.XYWHRect(recycleHold.col + inset, recycleHold.lane + inset, span, span),
+    setPaint(p.stroke, 'gold', 0.45 + 0.55 * prog),
+  )
+}
+
 // ------------------------------------------------------------------ entités
 function shadow(canvas: SkCanvas, x: number, y: number, cs: number, w: number, hi: boolean): void {
   const sh = getShapes()
@@ -326,7 +353,9 @@ function drawRobot(canvas: SkCanvas, s: GameState, r: Robot, v: BoardView, now: 
   const pop = popScale(tr, now)
   const scale = cs * G.robotScale * pop
   const bob = Math.sin((now / F.idleBobMs) * TAU + r.id) * F.idleBobCells * cs
-  const x = P.x
+  const holdP = s.status === 'playing' && !s.paused && recycleHold.active && r.lane === recycleHold.lane && r.col === recycleHold.col ? recycleHoldProgress(now) : 0
+  const holdJitter = holdP > 0 ? Math.sin(now * 0.07) * holdP * F.recycleShakeCells * cs : 0
+  const x = P.x + holdJitter
   const y = P.y - V.standLift * cs + bob
   const fl = flashAlpha(tr, now)
   const stroke = G.strokeWidth
@@ -473,7 +502,7 @@ function drawAlien(
 }
 
 // ------------------------------------------------------------------ effets
-function drawFx(canvas: SkCanvas, v: BoardView, now: number): void {
+function drawFx(canvas: SkCanvas, s: GameState, v: BoardView, now: number): void {
   const p = getPaints()
   const sh = getShapes()
   // ondes de choc à plat sur le sol (ellipses en perspective)
@@ -516,6 +545,31 @@ function drawFx(canvas: SkCanvas, v: BoardView, now: number): void {
     const a = k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3
     canvas.drawText(q.text, px + 1, py + 1, setPaint(p.fill, 'hpBack', a), f)
     canvas.drawText(q.text, px, py, setPaint(p.fill, q.color, a), f)
+  }
+  // jauge d'appui long de recyclage au-dessus du robot maintenu
+  if (s.status === 'playing' && !s.paused) {
+    const prog = recycleHoldProgress(now)
+    if (prog > 0 && hasHeldRobot(s)) {
+      projectPoint(v, recycleHold.col + 0.5, recycleHold.lane + 0.5, P)
+      const cs = P.s
+      const bw = cs * F.recycleBarWidth
+      const left = P.x - bw / 2
+      const top = P.y - (V.standLift + F.recycleBarOffset) * cs
+      fillShape(canvas, sh.unitRect, left - 1, top - 1, bw + 2, F.recycleBarHeight + 2, 'hpBack', 0.92)
+      fillShape(canvas, sh.unitRect, left, top, bw * prog, F.recycleBarHeight, 'gold', 1)
+      if (prog > 0.05) {
+        fillShape(canvas, sh.unitRect, left + bw * prog - 2, top, 2, F.recycleBarHeight, 'hitFlash', 0.9)
+      }
+      const f = getFont(F.producedPopupFont)
+      if (f && recycleHold.refund > 0) {
+        const label = '+' + recycleHold.refund
+        const tw = textWidth(f, F.producedPopupFont, label)
+        const tx = P.x - tw / 2
+        const ty = top - 4
+        canvas.drawText(label, tx + 1, ty + 1, setPaint(p.fill, 'hpBack', 0.95), f)
+        canvas.drawText(label, tx, ty, setPaint(p.fill, 'gold', 1), f)
+      }
+    }
   }
 }
 

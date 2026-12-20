@@ -46,6 +46,7 @@ import {
 import { CockpitOverlay } from '@/src/render/CockpitOverlay'
 import { drawGame } from '@/src/render/drawGame'
 import {
+  cancelRecycleHold,
   registerKill,
   registerPlaced,
   registerRecycled,
@@ -55,6 +56,7 @@ import {
   spawnParticles,
   spawnPopup,
   spawnRing,
+  startRecycleHold,
   streak,
   triggerShake,
 } from '@/src/render/fx'
@@ -223,6 +225,7 @@ function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void })
   const openCockpit = useCallback(() => {
     const s = stateRef.current
     if (!s || cockpitOpenRef.current || !cockpitAvailable(s, cockpitUsedRef.current)) return
+    cancelRecycleHold()
     cockpitUsedRef.current = true
     cockpitOpenRef.current = true
     setCockpitOpen(true)
@@ -479,7 +482,21 @@ function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void })
     )
   }
 
+  function onPressIn(x: number, y: number) {
+    const l = layoutRef.current
+    const s = stateRef.current
+    if (!l || !s || s.status !== 'playing' || s.paused) return
+    const now = performance.now()
+    const cell = screenToCell(l, now, x, y)
+    if (!cell) return
+    const r = robotAt(s, cell.lane, cell.col)
+    if (!r) return
+    const refund = Math.floor(GAME_CONFIG.robots[r.type].cost * GAME_CONFIG.recycleRefundRatio)
+    startRecycleHold(cell.lane, cell.col, refund, now)
+  }
+
   function onTap(x: number, y: number) {
+    cancelRecycleHold()
     const l = layoutRef.current
     const s = stateRef.current
     if (!l || !s) return
@@ -500,6 +517,7 @@ function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void })
   }
 
   function onLongPress(x: number, y: number) {
+    cancelRecycleHold()
     const l = layoutRef.current
     const s = stateRef.current
     if (!l || !s) return
@@ -517,6 +535,7 @@ function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void })
   }
 
   function togglePause() {
+    cancelRecycleHold()
     const s = stateRef.current
     if (s && s.status === 'playing') stateRef.current = setPaused(s, !s.paused)
   }
@@ -605,6 +624,11 @@ function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void })
           accessibilityHint="Touche une case pour poser le robot choisi, appui long pour recycler"
           onLayout={onCanvasLayout}
           delayLongPress={G.longPressMs}
+          onPressIn={(e) => {
+            const p = pointerXY(e.nativeEvent)
+            if (p) onPressIn(p.x, p.y)
+          }}
+          onPressOut={cancelRecycleHold}
           onPress={(e) => {
             const p = pointerXY(e.nativeEvent)
             if (p) onTap(p.x, p.y)
