@@ -82,6 +82,7 @@ export interface Shapes {
   generatorCore: SkPath
   laser: SkPath
   laserEye: SkPath
+  laserReticle: SkPath
   shield: SkPath
   shieldMarks: SkPath
   shieldCracks1: SkPath
@@ -145,6 +146,21 @@ export function getShapes(): Shapes {
       .addRRect(RR(-0.36, 0.22, 0.56, 0.12, 0.05))
       .detach(),
     laserEye: B().addCircle(-0.08, -0.04, 0.07).detach(),
+    // Réticule de verrouillage laser (4 coins arcade autour de l'origine, rayon 1)
+    laserReticle: B()
+      .moveTo(-1, -0.55)
+      .lineTo(-1, -1)
+      .lineTo(-0.55, -1)
+      .moveTo(0.55, -1)
+      .lineTo(1, -1)
+      .lineTo(1, -0.55)
+      .moveTo(1, 0.55)
+      .lineTo(1, 1)
+      .lineTo(0.55, 1)
+      .moveTo(-0.55, 1)
+      .lineTo(-1, 1)
+      .lineTo(-1, 0.55)
+      .detach(),
     // Bouclier : grand panneau vertical
     shield: B()
       .addRRect(RR(-0.18, -0.4, 0.36, 0.8, 0.12))

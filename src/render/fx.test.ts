@@ -11,8 +11,11 @@ import {
   flashAlpha,
   generatorCharge,
   generatorSurge,
+  laserOverheatPulse,
   shieldCriticalPulse,
   shieldWearStage,
+  trackedHeat,
+  updateLaserHeat,
   particleAt,
   particles,
   popScale,
@@ -300,5 +303,50 @@ describe('usure visuelle progressive des boucliers', () => {
     }
     expect(Math.max(...samples)).toBeGreaterThan(0.95)
     expect(Math.min(...samples)).toBeLessThan(0.4)
+  })
+})
+
+describe('chauffe et verrouillage des lasers', () => {
+  it('monte pendant le tir continu, se plafonne à 1 puis refroidit jusqu’à 0 au repos', () => {
+    const t = track(501, 100, 1000, 1)
+    expect(trackedHeat(501)).toBe(0)
+    expect(trackedHeat(9999)).toBe(0)
+
+    let h = 0
+    for (let now = 1100; now <= 4000; now += 100) {
+      h = updateLaserHeat(t, true, now)
+    }
+    expect(h).toBe(1)
+    expect(trackedHeat(501)).toBe(1)
+
+    for (let now = 4100; now <= 7500; now += 100) {
+      h = updateLaserHeat(t, false, now)
+    }
+    expect(h).toBe(0)
+    expect(trackedHeat(501)).toBe(0)
+  })
+
+  it('se fige proprement en pause sans saut à la reprise', () => {
+    const t = track(502, 100, 1000, 1)
+    const beforePause = updateLaserHeat(t, true, 1200)
+    expect(beforePause).toBeGreaterThan(0)
+    expect(updateLaserHeat(t, true, 6200, true)).toBe(beforePause)
+    const afterResume = updateLaserHeat(t, true, 6300, false)
+    expect(afterResume - beforePause).toBeCloseTo(F.laserHeatUpPerSec * 0.1, 4)
+  })
+
+  it('déclenche la pulsation de surchauffe uniquement au-delà de laserOverheatStart et se réinitialise', () => {
+    expect(laserOverheatPulse(0, 1000)).toBe(0)
+    expect(laserOverheatPulse(F.laserOverheatStart - 0.01, 1000)).toBe(0)
+    const hot = laserOverheatPulse(0.95, 1000)
+    expect(hot).toBeGreaterThan(0)
+    expect(hot).toBeLessThanOrEqual(1)
+
+    const draw = fs.readFileSync(path.join(__dirname, 'drawGame.ts'), 'utf8')
+    expect(draw).toContain('updateLaserHeat(tr, firing, now')
+    expect(draw).toContain('drawLaserLocks(canvas, s, lane, v, now)')
+
+    resetFx()
+    expect(trackedHeat(501)).toBe(0)
   })
 })

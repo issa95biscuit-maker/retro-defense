@@ -336,6 +336,15 @@ export const sizes = {
       shieldWearStage1: 0.66, // sous 66 % de PV : premières fissures visibles
       shieldWearStage2: 0.33, // sous 33 % de PV : fissures profondes + pulsation d'alerte critique
       shieldCriticalPulseMs: 260,
+      // verrouillage de cible et chauffe en direct sur les lasers (visuel seul, 60 fps sans allocation)
+      laserHeatUpPerSec: 0.55, // montée 0 -> 1 en ~1,8 s de tir continu
+      laserCoolPerSec: 0.45, // refroidissement progressif dès que le couloir est libre
+      laserOverheatStart: 0.75, // au-delà de 75 %, canon et jauge pulsent en pleine cadence
+      laserOverheatPulseMs: 160,
+      laserBarWidth: 0.56, // fraction de case (symétrique avec la jauge des générateurs)
+      laserBarHeight: 3,
+      laserBarOffset: 0.34, // fraction de case sous le centre du robot
+      laserReticleScale: 0.42, // rayon du réticule de verrouillage en fraction de case
     },
     /** Durée max d'une frame pour le pas de simulation (après une mise en arrière-plan). */
     maxFrameMs: 250,

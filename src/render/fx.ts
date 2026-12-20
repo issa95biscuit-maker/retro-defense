@@ -297,6 +297,8 @@ export interface Tracked {
   nextFlashAt: number
   born: number
   seen: number
+  heat: number
+  heatAt: number
 }
 const tracked = new Map<number, Tracked>()
 const HP_EPS = 0.01
@@ -305,7 +307,7 @@ const HP_EPS = 0.01
 export function track(id: number, hp: number, now: number, frame: number): Tracked {
   let t = tracked.get(id)
   if (!t) {
-    t = { hp, flashUntil: -1e9, nextFlashAt: -1e9, born: now, seen: frame }
+    t = { hp, flashUntil: -1e9, nextFlashAt: -1e9, born: now, seen: frame, heat: 0, heatAt: now }
     tracked.set(id, t)
     return t
   }
@@ -455,6 +457,37 @@ export function shieldWearStage(hp: number, maxHp: number): ShieldWearStage {
 export function shieldCriticalPulse(stage: ShieldWearStage, now: number): number {
   if (stage < 2) return 0
   return 0.35 + 0.65 * (0.5 + 0.5 * Math.sin((now / F.shieldCriticalPulseMs) * Math.PI * 2))
+}
+
+// ------------------------------------------------------------------ chauffe et verrouillage des lasers (visuel seul)
+
+/**
+ * Met à jour la chauffe visuelle 0..1 d'un canon laser (lecture seule, aucune incidence sur les dégâts ou le score).
+ * Monte pendant le tir continu, refroidit au repos, se fige proprement en pause sans saut à la reprise.
+ */
+export function updateLaserHeat(t: Tracked, firing: boolean, now: number, paused = false): number {
+  const dt = Math.min(Math.max(now - t.heatAt, 0), sizes.game.maxFrameMs) / 1000
+  t.heatAt = now
+  if (paused) return t.heat
+  if (firing) {
+    t.heat = Math.min(1, t.heat + F.laserHeatUpPerSec * dt)
+  } else {
+    t.heat = Math.max(0, t.heat - F.laserCoolPerSec * dt)
+  }
+  return t.heat
+}
+
+/** Pulsation 0..1 quand un canon laser est en pleine cadence (≥ laserOverheatStart), 0 sinon. */
+export function laserOverheatPulse(heat: number, now: number): number {
+  if (heat < F.laserOverheatStart) return 0
+  const ramp = (heat - F.laserOverheatStart) / Math.max(1 - F.laserOverheatStart, 0.01)
+  const pulse = 0.5 + 0.5 * Math.sin((now / F.laserOverheatPulseMs) * Math.PI * 2)
+  return Math.min(ramp, 1) * (0.45 + 0.55 * pulse)
+}
+
+/** Retourne la chauffe visuelle actuelle d'un robot suivi (0 si inconnu). */
+export function trackedHeat(id: number): number {
+  return tracked.get(id)?.heat ?? 0
 }
 
 // ------------------------------------------------------------------ remise à zéro (nouvelle partie)

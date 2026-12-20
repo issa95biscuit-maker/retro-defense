@@ -18,8 +18,11 @@ import {
   flashAlpha,
   generatorCharge,
   generatorSurge,
+  laserOverheatPulse,
   shieldCriticalPulse,
   shieldWearStage,
+  trackedHeat,
+  updateLaserHeat,
   particleAt,
   particles,
   popScale,
@@ -145,6 +148,7 @@ export function drawGame(canvas: SkCanvas, s: GameState, v: BoardView, now: numb
     for (const r of s.robots) if (r.lane === lane) drawRobot(canvas, s, r, v, now, layers, hi)
     for (const r of s.robots) if (r.lane === lane && r.type === 'laser') drawBeam(canvas, s, r, v, now, hi)
     for (const a of s.aliens) if (a.lane === lane) drawAlien(canvas, a, v, now, layers, hi, opts.bossLabel, boldFont)
+    drawLaserLocks(canvas, s, lane, v, now)
     if (hi && lane < v.lanes - 1) {
       // brouillard cumulé : les couloirs déjà dessinés (plus loin) s'estompent un peu plus à chaque rang
       projectPoint(v, 0, lane + 1, Q)
@@ -388,20 +392,50 @@ function drawRobot(canvas: SkCanvas, s: GameState, r: Robot, v: BoardView, now: 
     }
     if (fl > 0) flashShape(canvas, sh.generator, x, y, scale, fl * 0.8)
   } else if (r.type === 'laser') {
+    const firing = laserTarget(s, r) !== null
+    const heat = updateLaserHeat(tr, firing, now, s.paused || s.status !== 'playing')
+    const overheat = laserOverheatPulse(heat, now)
     let kick = 0
     let muzzle = 0
-    if (laserTarget(s, r) !== null) {
+    if (firing) {
       const phase = ((now + r.id * 37) % F.recoilMs) / F.recoilMs
       kick = (1 - phase) * F.recoilCells * cs
       muzzle = phase < 0.45 ? 1 - phase / 0.45 : 0
     }
     const rx = x - kick
     drawVolume(canvas, sh.laser, rx, y, scale, color, stroke, layers, hi)
-    fillShape(canvas, sh.laserEye, rx, y, scale, scale, color, 1)
+    const idleScan = 0.45 + 0.35 * (0.5 + 0.5 * Math.sin(now / 520 + r.id))
+    fillShape(canvas, sh.laserEye, rx, y, scale, scale, overheat > 0 ? 'gold' : color, firing ? 1 : idleScan)
+    if (heat > 0.15) {
+      fillShape(canvas, sh.laserEye, rx, y, scale * 0.65, scale * 0.65, 'hitFlash', Math.min(0.85, heat * 0.75 + overheat * 0.25))
+    }
+    if (heat > 0.1) {
+      fillShape(
+        canvas,
+        sh.unitRect,
+        rx + 0.14 * scale,
+        y - 0.08 * scale,
+        0.26 * scale,
+        0.12 * scale,
+        overheat > 0 ? 'gold' : 'laserBeam',
+        Math.min(0.9, 0.18 + 0.52 * heat + 0.2 * overheat),
+      )
+    }
     if (muzzle > 0) {
-      const mr = cs * F.muzzleRadius * (0.6 + 0.8 * muzzle)
-      canvas.drawCircle(rx + 0.42 * scale, y - 0.02 * scale, mr, setPaint(p.fill, 'laserBeam', muzzle))
+      const mr = cs * F.muzzleRadius * (0.6 + 0.8 * muzzle) * (1 + 0.25 * heat)
+      canvas.drawCircle(rx + 0.42 * scale, y - 0.02 * scale, mr, setPaint(p.fill, overheat > 0 ? 'gold' : 'laserBeam', muzzle))
       canvas.drawCircle(rx + 0.42 * scale, y - 0.02 * scale, mr * 0.5, setPaint(p.fill, 'hitFlash', muzzle))
+    }
+    if (heat > 0.04) {
+      const bw = cs * F.laserBarWidth
+      const left = x - bw / 2
+      const top = y + F.laserBarOffset * cs
+      const barColor: ColorKey = overheat > 0 ? 'danger' : heat > 0.5 ? 'warn' : color
+      fillShape(canvas, sh.unitRect, left - 1, top - 1, bw + 2, F.laserBarHeight + 2, 'hpBack', 0.78)
+      fillShape(canvas, sh.unitRect, left, top, bw * heat, F.laserBarHeight, barColor, 0.92)
+      if (heat > 0.08) {
+        fillShape(canvas, sh.unitRect, left + bw * heat - 2, top, 2, F.laserBarHeight, 'hitFlash', 0.85)
+      }
     }
     if (fl > 0) flashShape(canvas, sh.laser, rx, y, scale, fl * 0.8)
   } else {
@@ -475,23 +509,66 @@ function drawBeam(canvas: SkCanvas, s: GameState, r: Robot, v: BoardView, now: n
   const t = laserTarget(s, r)
   if (!t) return
   const p = getPaints()
+  const heat = trackedHeat(r.id)
   projectPoint(v, r.col + 0.9, r.lane + 0.5, P)
   projectPoint(v, t.x, r.lane + 0.5, Q)
   const y0 = P.y - V.standLift * P.s - 0.02 * P.s
   const y1 = Q.y - V.standLift * Q.s - 0.02 * Q.s
   const flicker = 0.75 + 0.25 * Math.sin(now / 40)
   if (hi) {
-    p.glow.setStrokeWidth(G.beamGlowWidth)
+    p.glow.setStrokeWidth(G.beamGlowWidth * (1 + 0.2 * heat))
     canvas.drawLine(P.x, y0, Q.x, y1, setPaint(p.glow, 'laserBeam', 0.7 * flicker))
   } else {
-    p.line.setStrokeWidth(G.beamGlowWidth)
+    p.line.setStrokeWidth(G.beamGlowWidth * (1 + 0.15 * heat))
     canvas.drawLine(P.x, y0, Q.x, y1, setPaint(p.line, 'laserBeam', G.beamGlowAlpha * flicker))
   }
   p.line.setStrokeWidth(G.beamWidth)
   canvas.drawLine(P.x, y0, Q.x, y1, setPaint(p.line, 'laserBeam', flicker))
   p.line.setStrokeWidth(1)
-  canvas.drawLine(P.x, y0, Q.x, y1, setPaint(p.line, 'hitFlash', 0.7 * flicker))
-  canvas.drawCircle(Q.x, y1, Q.s * 0.07 * (0.7 + 0.6 * flicker), setPaint(p.fill, 'hitFlash', 0.85))
+  canvas.drawLine(P.x, y0, Q.x, y1, setPaint(p.line, 'hitFlash', (0.7 + 0.25 * heat) * flicker))
+  canvas.drawCircle(Q.x, y1, Q.s * (0.07 + 0.03 * heat) * (0.7 + 0.6 * flicker), setPaint(p.fill, 'hitFlash', 0.85))
+}
+
+/**
+ * Réticule de verrouillage arcade sur chaque alien pris pour cible par au moins un laser du couloir.
+ * Dédupliqué par alien (même si plusieurs lasers le visent) et sans allocation. Visuel seul.
+ */
+function drawLaserLocks(canvas: SkCanvas, s: GameState, lane: number, v: BoardView, now: number): void {
+  const p = getPaints()
+  const sh = getShapes()
+  for (const a of s.aliens) {
+    if (a.lane !== lane) continue
+    let locked = false
+    let maxHeat = 0
+    for (const r of s.robots) {
+      if (r.lane !== lane || r.type !== 'laser') continue
+      if (laserTarget(s, r) === a) {
+        locked = true
+        const h = trackedHeat(r.id)
+        if (h > maxHeat) maxHeat = h
+      }
+    }
+    if (!locked) continue
+    projectPoint(v, a.x, a.lane + 0.5, P)
+    const cs = P.s
+    let y = P.y - V.standLift * cs
+    let baseRad = cs * F.laserReticleScale
+    if (a.type === 'boss') {
+      y = P.y - 0.45 * cs
+      baseRad *= 1.45
+    } else if (a.type === 'flyer') {
+      y -= G.flyerLift * cs
+    }
+    const rad = baseRad * (1.1 - 0.16 * maxHeat + 0.04 * Math.sin(now / 140))
+    const col: ColorKey = maxHeat >= F.laserOverheatStart ? 'gold' : 'laserBeam'
+    canvas.save()
+    canvas.translate(P.x, y)
+    canvas.rotate(((now / 26) + a.id * 29) % 360, 0, 0)
+    canvas.scale(rad, rad)
+    p.stroke.setStrokeWidth((G.strokeWidth * 0.9) / rad)
+    canvas.drawPath(sh.laserReticle, setPaint(p.stroke, col, 0.65 + 0.35 * maxHeat))
+    canvas.restore()
+  }
 }
 
 function drawAlien(
