@@ -24,7 +24,8 @@ import { CoinGeckoAttribution } from '@/components/legal'
 import { NeonButton } from '@/components/neon-button'
 import { getSettings, subscribeSettings } from '@/src/settings'
 import { colors, fonts, scaledFont, sizes, themeColor } from '@/src/theme'
-import { drawCockpit, type CockpitFx } from './drawCockpit'
+import { createCockpitFx, recordCockpitBreach, recordCockpitHit, recordCockpitShot, type CockpitFx } from './cockpitFx'
+import { drawCockpit } from './drawCockpit'
 import { playSfx } from '@/src/audio/sound'
 import { haptic } from './haptics'
 import { PictureCanvas, type PictureSink } from './PictureCanvas'
@@ -63,7 +64,7 @@ export function CockpitOverlay({
   const sink = useRef<PictureSink | null>(null)
   const st = useRef<CockpitState | null>(null)
   const size = useRef({ w: 0, h: 0 })
-  const fx = useRef<CockpitFx>({ shotX: 0, shotY: 0, shotAt: -1e9 })
+  const fx = useRef<CockpitFx>(createCockpitFx())
   const doneRef = useRef(onDone)
   const [hud, setHud] = useState<Hud | null>(null)
   const [intro, setIntro] = useState(true)
@@ -144,7 +145,10 @@ export function CockpitOverlay({
       if (s && w > 0) {
         const events = stepCockpit(s, dt)
         for (const e of events) {
-          if (e.type === 'breach') haptic.breach()
+          if (e.type === 'breach') {
+            haptic.breach()
+            recordCockpitBreach(fx.current, e.penalty, now)
+          }
           else if (e.type === 'end') {
             endAt = now
             endAtRef.current = now
@@ -215,18 +219,23 @@ export function CockpitOverlay({
     for (const t of touches) {
       const x = t.locationX
       const y = t.locationY
-      fx.current.shotX = x
-      fx.current.shotY = y
-      fx.current.shotAt = performance.now()
+      const now = performance.now()
+      recordCockpitShot(fx.current, x, y, now)
       const events = tapCockpit(s, x / w, y / h)
       playSfx('shoot')
       for (const ev of events) {
-        if (ev.type === 'hit' || ev.type === 'bossHit') {
+        if (ev.type === 'hit') {
           haptic.hit()
           playSfx('hit')
+          recordCockpitHit(fx.current, x, y, '+' + ev.points, 'accent', false, now)
+        } else if (ev.type === 'bossHit') {
+          haptic.hit()
+          playSfx('hit')
+          if (ev.hpLeft > 0) recordCockpitHit(fx.current, x, y, '+' + ev.points, 'boss', false, now)
         } else if (ev.type === 'mothershipDown') {
           haptic.robotDestroyed()
           playSfx('kill')
+          recordCockpitHit(fx.current, x, y, 'BOSS +' + ev.points, 'boss', true, now)
         }
       }
     }
