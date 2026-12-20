@@ -318,6 +318,14 @@ export const sizes = {
       recycleBarHeight: 5,
       recycleBarOffset: 0.56, // fraction de case au-dessus du centre
       recycleShakeCells: 0.022,
+      // barre de PV arcade du boss Rug Mothership en haut du ciel (visuel seul, 60 fps sans allocation)
+      bossBarWidthFrac: 0.42,
+      bossBarMinWidth: 168,
+      bossBarMaxFrac: 0.56,
+      bossBarHeight: 10,
+      bossBarFont: 11,
+      bossBarTrailPerSec: 0.35, // vitesse de rattrapage de la traînée de dégâts (fraction de barre / s)
+      bossBarFlashMs: 140,
     },
     /** Durée max d'une frame pour le pas de simulation (après une mise en arrière-plan). */
     maxFrameMs: 250,

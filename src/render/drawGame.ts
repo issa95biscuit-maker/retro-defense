@@ -10,6 +10,9 @@ import { colors, sizes } from '@/src/theme'
 import { cameraAt, crtProgress, type CameraPose } from './camera'
 import { drawSaucer } from './drawSaucer'
 import {
+  bossBarFlash,
+  bossBarPctText,
+  bossHud,
   comboText,
   currentStreak,
   flashAlpha,
@@ -25,6 +28,7 @@ import {
   streak,
   sweepTracked,
   track,
+  updateBossBar,
 } from './fx'
 import { projectPoint, type BoardView } from './projection'
 import {
@@ -147,6 +151,7 @@ export function drawGame(canvas: SkCanvas, s: GameState, v: BoardView, now: numb
   drawFx(canvas, s, v, now)
   canvas.restore()
 
+  drawBossBar(canvas, s, v, now, opts.bossLabel)
   drawCombo(canvas, v, now)
   drawCrt(canvas, v, now)
   void p
@@ -570,6 +575,57 @@ function drawFx(canvas: SkCanvas, s: GameState, v: BoardView, now: number): void
         canvas.drawText(label, tx, ty, setPaint(p.fill, 'gold', 1), f)
       }
     }
+  }
+}
+
+function drawBossBar(canvas: SkCanvas, s: GameState, v: BoardView, now: number, bossLabel: string | null): void {
+  let boss: Alien | null = null
+  for (const a of s.aliens) {
+    if (a.type === 'boss') {
+      boss = a
+      break
+    }
+  }
+  if (!boss) return
+  updateBossBar(boss.id, boss.hp, boss.maxHp, now)
+  const p = getPaints()
+  const sh = getShapes()
+  const bw = Math.min(Math.max(v.width * F.bossBarWidthFrac, F.bossBarMinWidth), v.width * F.bossBarMaxFrac)
+  const left = (v.width - bw) / 2
+  const barH = F.bossBarHeight
+  const labelY = F.bossBarFont + 4
+  const barTop = labelY + 4
+  const fl = bossBarFlash(now)
+
+  const f = getFont(F.bossBarFont)
+  if (f) {
+    const title = bossLabel ?? 'RUG MOTHERSHIP'
+    canvas.drawText(title, left + 1, labelY + 1, setPaint(p.fill, 'hpBack', 0.95), f)
+    canvas.drawText(title, left, labelY, setPaint(p.fill, 'boss', 1), f)
+    const pct = bossBarPctText(bossHud.ratio)
+    const pw = textWidth(f, F.bossBarFont, pct)
+    const px = left + bw - pw
+    canvas.drawText(pct, px + 1, labelY + 1, setPaint(p.fill, 'hpBack', 0.95), f)
+    canvas.drawText(pct, px, labelY, setPaint(p.fill, bossHud.ratio < 0.25 ? 'hpAlien' : 'boss', 1), f)
+  }
+
+  // cadre arcade doré + fond sombre
+  fillShape(canvas, sh.unitRect, left - 2, barTop - 2, bw + 4, barH + 4, 'boss', fl > 0 ? 1 : 0.85)
+  fillShape(canvas, sh.unitRect, left - 1, barTop - 1, bw + 2, barH + 2, 'hpBack', 0.94)
+  // traînée de dégâts blanche qui rattrape les PV restants
+  if (bossHud.trail > bossHud.ratio) {
+    fillShape(canvas, sh.unitRect, left, barTop, bw * bossHud.trail, barH, 'hitFlash', 0.72)
+  }
+  // jauge principale + reflet arcade supérieur + éclair d'impact
+  const fillW = bw * bossHud.ratio
+  if (fillW > 0) {
+    fillShape(canvas, sh.unitRect, left, barTop, fillW, barH, 'hpAlien', 1)
+    fillShape(canvas, sh.unitRect, left, barTop, fillW, 2, 'light', 0.32)
+    if (fl > 0) fillShape(canvas, sh.unitRect, left, barTop, fillW, barH, 'hitFlash', fl * 0.55)
+  }
+  // graduations à 25 %, 50 %, 75 %
+  for (let i = 1; i <= 3; i++) {
+    fillShape(canvas, sh.unitRect, left + bw * (i / 4) - 0.5, barTop, 1, barH, 'hpBack', 0.55)
   }
 }
 

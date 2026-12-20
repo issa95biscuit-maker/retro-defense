@@ -371,6 +371,48 @@ export function recycleHoldProgress(now: number, totalMs: number = sizes.game.lo
   return Math.min(elapsed / span, 1)
 }
 
+// ------------------------------------------------------------------ barre de PV arcade du boss (visuel seul)
+
+const PCT_TEXT: string[] = Array.from({ length: 101 }, (_, i) => i + '%')
+export const bossHud = { bossId: -1, ratio: 1, trail: 1, lastNow: -1e9, hitUntil: -1e9 }
+
+/**
+ * Met à jour l'état visuel de la barre de PV du boss (traînée de dégâts + éclair à l'impact).
+ * Aucune allocation par image ; ne lit que l'état courant du boss.
+ */
+export function updateBossBar(bossId: number, hp: number, maxHp: number, now: number): void {
+  const ratio = maxHp > 0 ? Math.min(Math.max(hp / maxHp, 0), 1) : 0
+  if (bossId !== bossHud.bossId) {
+    bossHud.bossId = bossId
+    bossHud.ratio = ratio
+    bossHud.trail = ratio
+    bossHud.lastNow = now
+    bossHud.hitUntil = -1e9
+    return
+  }
+  if (ratio < bossHud.ratio - 0.0005) bossHud.hitUntil = now + F.bossBarFlashMs
+  const dt = Math.min(Math.max(now - bossHud.lastNow, 0), sizes.game.maxFrameMs) / 1000
+  if (bossHud.trail > ratio) {
+    bossHud.trail = Math.max(ratio, bossHud.trail - F.bossBarTrailPerSec * dt)
+  } else {
+    bossHud.trail = ratio
+  }
+  bossHud.ratio = ratio
+  bossHud.lastNow = now
+}
+
+export function bossBarFlash(now: number): number {
+  const a = (bossHud.hitUntil - now) / F.bossBarFlashMs
+  return a > 0 ? Math.min(a, 1) : 0
+}
+
+/** Libellé pourcentage précalculé (« 1% »..« 100% », « 0% » si nul) sans allocation. */
+export function bossBarPctText(ratio: number): string {
+  if (!(ratio > 0)) return PCT_TEXT[0]
+  const pct = Math.min(100, Math.max(1, Math.ceil(ratio * 100)))
+  return PCT_TEXT[pct]
+}
+
 // ------------------------------------------------------------------ remise à zéro (nouvelle partie)
 
 export function resetFx(): void {
@@ -386,5 +428,10 @@ export function resetFx(): void {
   shakeState.amp = 0
   tracked.clear()
   cancelRecycleHold()
+  bossHud.bossId = -1
+  bossHud.ratio = 1
+  bossHud.trail = 1
+  bossHud.lastNow = -1e9
+  bossHud.hitUntil = -1e9
   particleCursor = 0
 }

@@ -3,6 +3,9 @@ import * as fs from 'fs'
 import * as path from 'path'
 import { sizes } from '@/src/theme'
 import {
+  bossBarFlash,
+  bossBarPctText,
+  bossHud,
   cancelRecycleHold,
   currentStreak,
   flashAlpha,
@@ -27,6 +30,7 @@ import {
   track,
   trackedCount,
   triggerShake,
+  updateBossBar,
 } from './fx'
 
 const F = sizes.game.fx
@@ -201,5 +205,40 @@ describe('jauge d’appui long de recyclage', () => {
     const game = fs.readFileSync(path.join(__dirname, '..', '..', 'app', 'game.tsx'), 'utf8')
     expect(game).toContain('startRecycleHold(cell.lane, cell.col, refund, now)')
     expect(game).toContain('onPressOut={cancelRecycleHold}')
+  })
+})
+
+describe('barre de PV arcade du boss', () => {
+  it('initialise plein, déclenche éclair et traînée de dégâts lissée', () => {
+    updateBossBar(42, 600, 600, 1000)
+    expect(bossHud.ratio).toBe(1)
+    expect(bossHud.trail).toBe(1)
+    expect(bossBarFlash(1000)).toBe(0)
+
+    updateBossBar(42, 300, 600, 1050)
+    expect(bossHud.ratio).toBeCloseTo(0.5, 5)
+    expect(bossHud.trail).toBeGreaterThan(0.5)
+    expect(bossHud.trail).toBeLessThan(1)
+    expect(bossBarFlash(1050)).toBeCloseTo(1, 5)
+    expect(bossBarFlash(1050 + F.bossBarFlashMs + 1)).toBe(0)
+
+    // la traînée rattrape progressivement les PV restants puis se cale dessus
+    for (let t = 1150; t <= 3500; t += 100) updateBossBar(42, 300, 600, t)
+    expect(bossHud.trail).toBeCloseTo(0.5, 5)
+  })
+  it('se réinitialise sur un nouveau boss et sur resetFx', () => {
+    updateBossBar(1, 200, 600, 1000)
+    updateBossBar(2, 600, 600, 1100)
+    expect(bossHud.bossId).toBe(2)
+    expect(bossHud.ratio).toBe(1)
+    expect(bossHud.trail).toBe(1)
+    resetFx()
+    expect(bossHud.bossId).toBe(-1)
+  })
+  it('formate le pourcentage sans jamais afficher 0% pour un boss encore en vie', () => {
+    expect(bossBarPctText(1)).toBe('100%')
+    expect(bossBarPctText(0.501)).toBe('51%')
+    expect(bossBarPctText(0.001)).toBe('1%')
+    expect(bossBarPctText(0)).toBe('0%')
   })
 })
