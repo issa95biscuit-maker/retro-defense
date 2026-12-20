@@ -1,14 +1,15 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 
 /**
- * Aide « Comment jouer » : 3 cartes courtes, rouvrables depuis l'accueil et les Réglages.
+ * Aide « Comment jouer » : 4 cartes courtes (robots, énergie, base/recyclage, Cockpit),
+ * rouvrables depuis l'accueil et les Réglages.
  * Ouverte automatiquement une seule fois (1er lancement), drapeau AsyncStorage `rd:help-seen:v1`.
  * Purement informatif : aucun effet sur le jeu ni sur le score.
  */
 export interface HelpCard {
   title: string
   body: string
-  tone: 'accent' | 'warn' | 'danger'
+  tone: 'accent' | 'warn' | 'danger' | 'magenta'
 }
 
 export const HELP_CARDS: readonly HelpCard[] = [
@@ -26,6 +27,11 @@ export const HELP_CARDS: readonly HelpCard[] = [
     title: '3 · DÉFENDS LA BASE',
     body: 'Les aliens ne doivent pas atteindre ta base. Appui long sur un robot : recycler (+50 % de son coût).',
     tone: 'danger',
+  },
+  {
+    title: '4 · MODE COCKPIT',
+    body: 'À mi-partie ou sur le Boss, entre dans le Cockpit : la défense se met en pause 15 s et tes tirs en 1re personne donnent des points bonus.',
+    tone: 'magenta',
   },
 ]
 
