@@ -332,6 +332,10 @@ export const sizes = {
       genBarOffset: 0.34, // fraction de case sous le centre du robot (au pied du générateur)
       genSurgeStart: 0.85, // au-delà de 85 % de charge, le cœur et la jauge pulsent juste avant le +25 ⚡
       genSurgePulseMs: 180,
+      // fissures et usure visuelle progressive sur les boucliers (visuel seul, 60 fps sans allocation)
+      shieldWearStage1: 0.66, // sous 66 % de PV : premières fissures visibles
+      shieldWearStage2: 0.33, // sous 33 % de PV : fissures profondes + pulsation d'alerte critique
+      shieldCriticalPulseMs: 260,
     },
     /** Durée max d'une frame pour le pas de simulation (après une mise en arrière-plan). */
     maxFrameMs: 250,

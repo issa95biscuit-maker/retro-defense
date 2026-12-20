@@ -84,6 +84,8 @@ export interface Shapes {
   laserEye: SkPath
   shield: SkPath
   shieldMarks: SkPath
+  shieldCracks1: SkPath
+  shieldCracks2: SkPath
   fast: SkPath
   fastEyes: SkPath
   tank: SkPath
@@ -157,6 +159,28 @@ export function getShapes(): Shapes {
       .moveTo(-0.09, 0.16)
       .lineTo(0, 0.09)
       .lineTo(0.09, 0.16)
+      .detach(),
+    // Fissures du bouclier : stade 1 (entamé) et stade 2 (critique)
+    shieldCracks1: B()
+      .moveTo(0.16, -0.26)
+      .lineTo(0.04, -0.17)
+      .lineTo(0.08, -0.09)
+      .lineTo(-0.04, -0.02)
+      .moveTo(-0.16, 0.14)
+      .lineTo(-0.05, 0.2)
+      .lineTo(0.03, 0.16)
+      .detach(),
+    shieldCracks2: B()
+      .moveTo(-0.17, -0.3)
+      .lineTo(-0.04, -0.19)
+      .lineTo(-0.09, -0.06)
+      .lineTo(0.05, 0.04)
+      .lineTo(-0.02, 0.22)
+      .lineTo(0.12, 0.34)
+      .moveTo(0.05, 0.04)
+      .lineTo(0.17, 0.09)
+      .moveTo(-0.09, -0.06)
+      .lineTo(-0.17, -0.01)
       .detach(),
     // Rapide : soucoupe
     fast: B()

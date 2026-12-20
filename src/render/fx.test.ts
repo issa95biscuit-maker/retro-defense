@@ -11,6 +11,8 @@ import {
   flashAlpha,
   generatorCharge,
   generatorSurge,
+  shieldCriticalPulse,
+  shieldWearStage,
   particleAt,
   particles,
   popScale,
@@ -269,5 +271,34 @@ describe('jauge de charge des générateurs', () => {
     const draw = fs.readFileSync(path.join(__dirname, 'drawGame.ts'), 'utf8')
     expect(draw).toContain('generatorCharge(s.tick, r.nextActionTick, GEN_INTERVAL_TICKS)')
     expect(draw).toContain('generatorSurge(charge, now)')
+  })
+})
+
+describe('usure visuelle progressive des boucliers', () => {
+  it('classe intact (0), fissuré (1) et critique (2) selon les seuils de PV', () => {
+    expect(shieldWearStage(300, 300)).toBe(0)
+    expect(shieldWearStage(200, 300)).toBe(0) // 66.7 % > 66 %
+    expect(shieldWearStage(198, 300)).toBe(1) // 66 % -> stade 1
+    expect(shieldWearStage(120, 300)).toBe(1) // 40 % -> stade 1
+    expect(shieldWearStage(99, 300)).toBe(2) // 33 % -> stade 2
+    expect(shieldWearStage(10, 300)).toBe(2)
+  })
+
+  it('gère les cas limites (maxHp nul ou PV à zéro) sans erreur', () => {
+    expect(shieldWearStage(100, 0)).toBe(0)
+    expect(shieldWearStage(0, 300)).toBe(2)
+    expect(shieldWearStage(-5, 300)).toBe(2)
+  })
+
+  it('pulse uniquement au stade critique dans la plage [0.35, 1]', () => {
+    expect(shieldCriticalPulse(0, 1000)).toBe(0)
+    expect(shieldCriticalPulse(1, 1000)).toBe(0)
+    const samples = [0, 65, 130, 195, 260].map((t) => shieldCriticalPulse(2, t))
+    for (const v of samples) {
+      expect(v).toBeGreaterThanOrEqual(0.349)
+      expect(v).toBeLessThanOrEqual(1.001)
+    }
+    expect(Math.max(...samples)).toBeGreaterThan(0.95)
+    expect(Math.min(...samples)).toBeLessThan(0.4)
   })
 })

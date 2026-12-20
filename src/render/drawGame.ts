@@ -18,6 +18,8 @@ import {
   flashAlpha,
   generatorCharge,
   generatorSurge,
+  shieldCriticalPulse,
+  shieldWearStage,
   particleAt,
   particles,
   popScale,
@@ -403,31 +405,69 @@ function drawRobot(canvas: SkCanvas, s: GameState, r: Robot, v: BoardView, now: 
     }
     if (fl > 0) flashShape(canvas, sh.laser, rx, y, scale, fl * 0.8)
   } else {
+    const wear = shieldWearStage(r.hp, r.maxHp)
+    const crit = shieldCriticalPulse(wear, now)
     drawVolume(canvas, sh.shield, x, y, scale, color, stroke, layers, hi)
-    drawShapeMarks(canvas, x, y, scale, color)
-    const shine = (now / 1400 + r.id * 0.17) % 1
-    p.line.setStrokeWidth(2)
-    setPaint(p.line, 'hitFlash', 0.35 * Math.sin(shine * Math.PI))
-    canvas.drawLine(
-      x - 0.14 * scale,
-      y + (0.36 - shine * 0.72) * scale,
-      x + 0.14 * scale,
-      y + (0.2 - shine * 0.72) * scale,
-      p.line,
-    )
+    drawShapeMarks(canvas, x, y, scale, color, wear === 2 ? 0.55 : wear === 1 ? 0.8 : 1)
+    if (wear < 2) {
+      const shine = (now / 1400 + r.id * 0.17) % 1
+      p.line.setStrokeWidth(2)
+      setPaint(p.line, 'hitFlash', (wear === 0 ? 0.35 : 0.2) * Math.sin(shine * Math.PI))
+      canvas.drawLine(
+        x - 0.14 * scale,
+        y + (0.36 - shine * 0.72) * scale,
+        x + 0.14 * scale,
+        y + (0.2 - shine * 0.72) * scale,
+        p.line,
+      )
+    }
+    if (wear !== 0) {
+      drawShieldCracks(canvas, x, y, scale, wear, crit)
+    }
+    if (crit > 0) {
+      fillShape(canvas, sh.shield, x, y, scale, scale, 'danger', crit * 0.22)
+    }
     if (fl > 0) flashShape(canvas, sh.shield, x, y, scale, fl * 0.8)
   }
   if (r.hp < r.maxHp) hpBar(canvas, x, y, cs, r.hp / r.maxHp, 'hpRobot')
 }
 
-function drawShapeMarks(canvas: SkCanvas, x: number, y: number, scale: number, color: ColorKey): void {
+function drawShapeMarks(canvas: SkCanvas, x: number, y: number, scale: number, color: ColorKey, alpha = 1): void {
   const p = getPaints()
   const sh = getShapes()
   canvas.save()
   canvas.translate(x, y)
   canvas.scale(scale, scale)
   p.stroke.setStrokeWidth((G.strokeWidth * 0.75) / scale)
-  canvas.drawPath(sh.shieldMarks, setPaint(p.stroke, color, 1))
+  canvas.drawPath(sh.shieldMarks, setPaint(p.stroke, color, alpha))
+  canvas.restore()
+}
+
+function drawShieldCracks(
+  canvas: SkCanvas,
+  x: number,
+  y: number,
+  scale: number,
+  wear: 1 | 2,
+  crit: number,
+): void {
+  const p = getPaints()
+  const sh = getShapes()
+  canvas.save()
+  canvas.translate(x, y)
+  canvas.scale(scale, scale)
+  p.stroke.setStrokeWidth((G.strokeWidth * 0.9) / scale)
+  canvas.drawPath(sh.shieldCracks1, setPaint(p.stroke, 'hpBack', 0.85))
+  if (wear === 2) canvas.drawPath(sh.shieldCracks2, setPaint(p.stroke, 'hpBack', 0.9))
+  p.stroke.setStrokeWidth((G.strokeWidth * 0.45) / scale)
+  const crackColor: ColorKey = wear === 2 ? 'danger' : 'warn'
+  const crackAlpha = wear === 2 ? 0.65 + 0.35 * crit : 0.75
+  canvas.drawPath(sh.shieldCracks1, setPaint(p.stroke, crackColor, crackAlpha))
+  if (wear === 2) {
+    canvas.drawPath(sh.shieldCracks2, setPaint(p.stroke, crackColor, crackAlpha))
+    p.stroke.setStrokeWidth((G.strokeWidth * 0.8) / scale)
+    canvas.drawPath(sh.shield, setPaint(p.stroke, 'danger', crit * 0.85))
+  }
   canvas.restore()
 }
 

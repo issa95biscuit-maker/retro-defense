@@ -435,6 +435,28 @@ export function generatorSurge(charge: number, now: number): number {
   return Math.min(ramp, 1) * (0.4 + 0.6 * pulse)
 }
 
+// ------------------------------------------------------------------ usure visuelle des boucliers (visuel seul)
+
+export type ShieldWearStage = 0 | 1 | 2
+
+/**
+ * Stade d'usure visuelle d'un bouclier (0 = intact, 1 = fissuré, 2 = critique).
+ * Lecture seule ; aucun effet sur le moteur ou le score.
+ */
+export function shieldWearStage(hp: number, maxHp: number): ShieldWearStage {
+  if (!(maxHp > 0)) return 0
+  const ratio = hp / maxHp
+  if (ratio <= F.shieldWearStage2) return 2
+  if (ratio <= F.shieldWearStage1) return 1
+  return 0
+}
+
+/** Pulsation d'alerte 0..1 quand un bouclier est en état critique (stade 2), 0 sinon. */
+export function shieldCriticalPulse(stage: ShieldWearStage, now: number): number {
+  if (stage < 2) return 0
+  return 0.35 + 0.65 * (0.5 + 0.5 * Math.sin((now / F.shieldCriticalPulseMs) * Math.PI * 2))
+}
+
 // ------------------------------------------------------------------ remise à zéro (nouvelle partie)
 
 export function resetFx(): void {
