@@ -16,6 +16,7 @@ import { CoinGeckoAttribution } from '@/components/legal'
 import { GameTopBar } from '@/components/game-top-bar'
 import { NeonButton } from '@/components/neon-button'
 import { PaletteItem } from '@/components/palette-item'
+import { PauseOverlay } from '@/components/pause-overlay'
 import { StateView } from '@/components/state-view'
 import { WaveBanner, type BannerData } from '@/components/wave-banner'
 import { fetchDailyLevel } from '@/src/api/proxy'
@@ -64,7 +65,7 @@ import { computeBoardView, projectPoint, type BoardView } from '@/src/render/pro
 import { getSettings } from '@/src/settings'
 import { PictureCanvas, type PictureSink } from '@/src/render/PictureCanvas'
 import { pointerXY } from '@/src/render/pointer'
-import { colors, fonts, scaledFont, sizes, space } from '@/src/theme'
+import { colors, fonts, scaledFont, sizes, space, themeColor } from '@/src/theme'
 
 const G = sizes.game
 const ROBOTS: RobotType[] = ['generator', 'laser', 'shield']
@@ -85,6 +86,7 @@ export default function GameScreen() {
   const wantDaily = params.mode === 'daily'
   const [setup, setSetup] = useState<Setup | null>(null)
   const [slow, setSlow] = useState(false)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     if (setup) return
@@ -142,10 +144,16 @@ export default function GameScreen() {
       </SafeAreaView>
     )
   }
-  return <GameView key={(params.run ?? '') + setup.mode} setup={setup} />
+  return (
+    <GameView
+      key={`${params.run ?? ''}-${setup.mode}-${attempt}`}
+      setup={setup}
+      onRestart={() => setAttempt((a) => a + 1)}
+    />
+  )
 }
 
-function GameView({ setup }: { setup: Setup }) {
+function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void }) {
   const router = useRouter()
   const labels: LevelLabels = useMemo(() => levelLabels(setup.daily), [setup.daily])
   const seed = setup.daily ? dateSeed(setup.daily.date) : 1
@@ -627,7 +635,7 @@ function GameView({ setup }: { setup: Setup }) {
           ) : null}
           {hud.status !== 'playing' ? (
             <View pointerEvents="none" style={styles.overlay}>
-              <Text style={[styles.bigText, { color: hud.status === 'victory' ? colors.accent : colors.danger }]}>
+              <Text style={[styles.bigText, { color: hud.status === 'victory' ? colors.accent : themeColor('danger', getSettings().colorblind) }]}>
                 {hud.status === 'victory' ? 'VICTOIRE !' : 'PERCÉ !'}
               </Text>
             </View>
@@ -636,14 +644,7 @@ function GameView({ setup }: { setup: Setup }) {
       </View>
 
       {hud.paused && hud.status === 'playing' && !cockpitOpen ? (
-        <View style={styles.overlay}>
-          <Text style={styles.bigText}>PAUSE</Text>
-          <View style={styles.row}>
-            <NeonButton title="Reprendre" onPress={togglePause} />
-            <NeonButton title="Quitter" variant="ghost" onPress={quit} />
-          </View>
-          <CoinGeckoAttribution />
-        </View>
+        <PauseOverlay hud={hud} onResume={togglePause} onRestart={onRestart} onQuit={quit} />
       ) : null}
 
       {cockpitOpen ? (
@@ -709,5 +710,4 @@ const styles = StyleSheet.create({
     letterSpacing: 2,
     textAlign: 'center',
   },
-  row: { flexDirection: 'row', gap: sizes.gap },
 })
