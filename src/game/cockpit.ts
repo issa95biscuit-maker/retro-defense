@@ -255,6 +255,22 @@ export function cockpitCountdown(leftTenths: number, over = false): number | nul
   return sec <= COCKPIT_COUNTDOWN_SEC ? sec : null
 }
 
+/**
+ * Mise en pause automatique du Cockpit quand l'appli passe en arrière-plan (AppState !== 'active').
+ * Ne met jamais en pause une session déjà terminée et ne reprend jamais toute seule au retour :
+ * le joueur appuie sur « Reprendre ». Sans effet sur le score.
+ */
+export function cockpitPauseOnAppState(appState: string, paused: boolean, over: boolean): boolean {
+  if (over) return false
+  return appState !== 'active' ? true : paused
+}
+
+/** Bascule pause / reprise du Cockpit (bouton ⏸ ou Retour Android). Sans effet une fois terminé. */
+export function cockpitTogglePause(paused: boolean, over: boolean): boolean {
+  if (over) return false
+  return !paused
+}
+
 export function isCockpitOver(state: CockpitState): boolean {
   return state.over
 }

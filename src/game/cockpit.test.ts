@@ -10,6 +10,8 @@ import {
   alienSize,
   applyCockpitResult,
   cockpitCountdown,
+  cockpitPauseOnAppState,
+  cockpitTogglePause,
   cockpitIntensity,
   cockpitResult,
   createCockpit,
@@ -389,5 +391,33 @@ describe('cockpitCountdown (3-2-1 final, visuel)', () => {
     }
     expect(seen).toEqual([3, 2, 1])
     expect(cockpitResult(a)).toEqual(cockpitResult(b))
+  })
+})
+
+describe('cockpit pause (AppState & bouton)', () => {
+  test('passe en pause hors premier plan, reste en pause au retour, jamais quand terminé', () => {
+    expect(cockpitPauseOnAppState('background', false, false)).toBe(true)
+    expect(cockpitPauseOnAppState('inactive', false, false)).toBe(true)
+    expect(cockpitPauseOnAppState('active', true, false)).toBe(true)
+    expect(cockpitPauseOnAppState('active', false, false)).toBe(false)
+    expect(cockpitPauseOnAppState('background', false, true)).toBe(false)
+    expect(cockpitPauseOnAppState('active', true, true)).toBe(false)
+  })
+
+  test('bascule pause/reprise tant que la session est en cours', () => {
+    expect(cockpitTogglePause(false, false)).toBe(true)
+    expect(cockpitTogglePause(true, false)).toBe(false)
+    expect(cockpitTogglePause(false, true)).toBe(false)
+    expect(cockpitTogglePause(true, true)).toBe(false)
+  })
+
+  test('une pause en milieu de session ne change pas le résultat final', () => {
+    const continuous = createCockpit(42, { level: { waves: 5, boss: true }, mothership: true })
+    const pausedRun = createCockpit(42, { level: { waves: 5, boss: true }, mothership: true })
+    stepCockpit(continuous, 15_000)
+    stepCockpit(pausedRun, 6_000)
+    // pause : aucun appel à stepCockpit pendant l'arrêt
+    stepCockpit(pausedRun, 9_000)
+    expect(cockpitResult(pausedRun)).toEqual(cockpitResult(continuous))
   })
 })

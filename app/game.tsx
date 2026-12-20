@@ -440,7 +440,7 @@ function GameView({ setup }: { setup: Setup }) {
   useEffect(() => {
     const sub = AppState.addEventListener('change', (st) => {
       const s = stateRef.current
-      if (st !== 'active' && s && s.status === 'playing' && !s.paused) stateRef.current = setPaused(s, true)
+      if (st !== 'active' && !cockpitOpenRef.current && s && s.status === 'playing' && !s.paused) stateRef.current = setPaused(s, true)
     })
     return () => sub.remove()
   }, [])
