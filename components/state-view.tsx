@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Animated, StyleSheet, Text, View } from 'react-native'
 import { NeonButton } from '@/components/neon-button'
-import { colors, fonts, sizes, space } from '@/src/theme'
+import { getSettings, subscribeSettings } from '@/src/settings'
+import { colors, fonts, scaledFont, sizes, space, themeColor, type ColorKey } from '@/src/theme'
 
 export type StateKind = 'loading' | 'error' | 'offline' | 'empty'
 
@@ -11,11 +12,11 @@ const TITLE: Record<StateKind, string> = {
   offline: 'HORS LIGNE',
   empty: 'AUCUN SCORE',
 }
-const TONE: Record<StateKind, string> = {
-  loading: colors.accent,
-  error: colors.danger,
-  offline: colors.warn,
-  empty: colors.magenta,
+const TONE_KEY: Record<StateKind, ColorKey> = {
+  loading: 'accent',
+  error: 'danger',
+  offline: 'warn',
+  empty: 'magenta',
 }
 
 /** État vide / chargement / erreur / hors ligne dans le style arcade, avec bouton Réessayer. */
@@ -33,6 +34,8 @@ export function StateView({
   title?: string
 }) {
   const [blink] = useState(() => new Animated.Value(1))
+  const [settings, setSettings] = useState(() => getSettings())
+  useEffect(() => subscribeSettings(setSettings), [])
   useEffect(() => {
     if (kind !== 'loading') {
       blink.setValue(1)
@@ -47,8 +50,10 @@ export function StateView({
     loop.start()
     return () => loop.stop()
   }, [kind, blink])
-  const tone = TONE[kind]
+  const tone = themeColor(TONE_KEY[kind], settings.colorblind)
   const heading = title ?? TITLE[kind]
+  const titleFont = scaledFont(sizes.pixel.md, settings.textSize)
+  const msgFont = scaledFont(sizes.font.sm, settings.textSize)
   return (
     <View
       style={styles.wrap}
@@ -56,10 +61,10 @@ export function StateView({
       accessibilityLiveRegion="polite"
       accessibilityLabel={heading + (message ? '. ' + message : '')}
     >
-      <Animated.Text style={[styles.title, { color: tone, opacity: blink }]}>
+      <Animated.Text style={[styles.title, { color: tone, fontSize: titleFont, opacity: blink }]}>
         {kind === 'loading' ? heading + '...' : heading}
       </Animated.Text>
-      {message ? <Text style={styles.msg}>{message}</Text> : null}
+      {message ? <Text style={[styles.msg, { fontSize: msgFont }]}>{message}</Text> : null}
       {onRetry ? <NeonButton small title={retryLabel} variant="warn" onPress={onRetry} /> : null}
     </View>
   )
