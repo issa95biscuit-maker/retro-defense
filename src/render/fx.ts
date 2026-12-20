@@ -339,6 +339,38 @@ export function popScale(t: Tracked, now: number): number {
   return 1 + c3 * u * u * u + c1 * u * u
 }
 
+// ------------------------------------------------------------------ appui long de recyclage (retour en direct)
+
+export interface RecycleHold {
+  active: boolean
+  lane: number
+  col: number
+  startedAt: number
+  refund: number
+}
+export const recycleHold: RecycleHold = { active: false, lane: 0, col: 0, startedAt: -1e9, refund: 0 }
+
+export function startRecycleHold(lane: number, col: number, refund: number, now: number): void {
+  recycleHold.active = true
+  recycleHold.lane = lane
+  recycleHold.col = col
+  recycleHold.startedAt = now
+  recycleHold.refund = refund
+}
+
+export function cancelRecycleHold(): void {
+  recycleHold.active = false
+}
+
+/** Progression 0..1 de la jauge d'appui long (0 pendant le délai anti-tap ou si inactif). */
+export function recycleHoldProgress(now: number, totalMs: number = sizes.game.longPressMs): number {
+  if (!recycleHold.active) return 0
+  const elapsed = now - recycleHold.startedAt - F.recycleHoldDelayMs
+  if (elapsed <= 0) return 0
+  const span = Math.max(totalMs - F.recycleHoldDelayMs, 1)
+  return Math.min(elapsed / span, 1)
+}
+
 // ------------------------------------------------------------------ remise à zéro (nouvelle partie)
 
 export function resetFx(): void {
@@ -353,5 +385,6 @@ export function resetFx(): void {
   shakeState.ms = 0
   shakeState.amp = 0
   tracked.clear()
+  cancelRecycleHold()
   particleCursor = 0
 }

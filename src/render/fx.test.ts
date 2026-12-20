@@ -3,6 +3,7 @@ import * as fs from 'fs'
 import * as path from 'path'
 import { sizes } from '@/src/theme'
 import {
+  cancelRecycleHold,
   currentStreak,
   flashAlpha,
   particleAt,
@@ -10,6 +11,8 @@ import {
   popScale,
   popupProgress,
   popups,
+  recycleHold,
+  recycleHoldProgress,
   registerKill,
   registerRecycled,
   resetFx,
@@ -18,6 +21,7 @@ import {
   shakeOffset,
   spawnParticles,
   spawnPopup,
+  startRecycleHold,
   streak,
   sweepTracked,
   track,
@@ -165,5 +169,37 @@ describe('suivi des cibles', () => {
     track(1, 10, 16, 6)
     sweepTracked(6)
     expect(trackedCount()).toBe(1)
+  })
+})
+
+describe('jauge d’appui long de recyclage', () => {
+  it('reste à 0 hors maintien et pendant le délai anti-tap, puis monte de 0 à 1', () => {
+    expect(recycleHoldProgress(1000)).toBe(0)
+    startRecycleHold(2, 4, 25, 1000)
+    expect(recycleHold.active).toBe(true)
+    expect(recycleHold.refund).toBe(25)
+    expect(recycleHoldProgress(1000)).toBe(0)
+    expect(recycleHoldProgress(1000 + F.recycleHoldDelayMs)).toBe(0)
+    const mid = 1000 + Math.round((F.recycleHoldDelayMs + sizes.game.longPressMs) / 2)
+    const p = recycleHoldProgress(mid)
+    expect(p).toBeGreaterThan(0.4)
+    expect(p).toBeLessThan(0.6)
+    expect(recycleHoldProgress(1000 + sizes.game.longPressMs)).toBe(1)
+    expect(recycleHoldProgress(1000 + sizes.game.longPressMs + 500)).toBe(1)
+  })
+  it('s’annule proprement sur cancelRecycleHold et resetFx', () => {
+    startRecycleHold(1, 3, 50, 2000)
+    cancelRecycleHold()
+    expect(recycleHold.active).toBe(false)
+    expect(recycleHoldProgress(2300)).toBe(0)
+    startRecycleHold(1, 3, 50, 3000)
+    resetFx()
+    expect(recycleHold.active).toBe(false)
+    expect(recycleHoldProgress(3300)).toBe(0)
+  })
+  it('la grille branche onPressIn et onPressOut sur la jauge de recyclage', () => {
+    const game = fs.readFileSync(path.join(__dirname, '..', '..', 'app', 'game.tsx'), 'utf8')
+    expect(game).toContain('startRecycleHold(cell.lane, cell.col, refund, now)')
+    expect(game).toContain('onPressOut={cancelRecycleHold}')
   })
 })

@@ -311,6 +311,13 @@ export const sizes = {
       threatBlinkMs: 220,
       threatBandCells: 0.45,
       threatLineMul: 2.5,
+      // retour visuel d'appui long (recyclage) : s'affiche après un court délai anti-tap, visuel seul
+      recycleHoldDelayMs: 90,
+      recycleHoldAlpha: 0.42,
+      recycleBarWidth: 0.78, // fraction de case
+      recycleBarHeight: 5,
+      recycleBarOffset: 0.56, // fraction de case au-dessus du centre
+      recycleShakeCells: 0.022,
     },
     /** Durée max d'une frame pour le pas de simulation (après une mise en arrière-plan). */
     maxFrameMs: 250,
