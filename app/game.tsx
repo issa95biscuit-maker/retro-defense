@@ -63,6 +63,7 @@ import { resetCamera, screenToCell, startCrtOff, triggerCamera } from '@/src/ren
 import { computeBoardView, projectPoint, type BoardView } from '@/src/render/projection'
 import { getSettings } from '@/src/settings'
 import { PictureCanvas, type PictureSink } from '@/src/render/PictureCanvas'
+import { pointerXY } from '@/src/render/pointer'
 import { colors, fonts, scaledFont, sizes, space } from '@/src/theme'
 
 const G = sizes.game
@@ -440,7 +441,8 @@ function GameView({ setup }: { setup: Setup }) {
   useEffect(() => {
     const sub = AppState.addEventListener('change', (st) => {
       const s = stateRef.current
-      if (st !== 'active' && !cockpitOpenRef.current && s && s.status === 'playing' && !s.paused) stateRef.current = setPaused(s, true)
+      if (st !== 'active' && !cockpitOpenRef.current && s && s.status === 'playing' && !s.paused)
+        stateRef.current = setPaused(s, true)
     })
     return () => sub.remove()
   }, [])
@@ -595,8 +597,14 @@ function GameView({ setup }: { setup: Setup }) {
           accessibilityHint="Touche une case pour poser le robot choisi, appui long pour recycler"
           onLayout={onCanvasLayout}
           delayLongPress={G.longPressMs}
-          onPress={(e) => onTap(e.nativeEvent.locationX, e.nativeEvent.locationY)}
-          onLongPress={(e) => onLongPress(e.nativeEvent.locationX, e.nativeEvent.locationY)}
+          onPress={(e) => {
+            const p = pointerXY(e.nativeEvent)
+            if (p) onTap(p.x, p.y)
+          }}
+          onLongPress={(e) => {
+            const p = pointerXY(e.nativeEvent)
+            if (p) onLongPress(p.x, p.y)
+          }}
         >
           <PictureCanvas sinkRef={sink} style={StyleSheet.absoluteFill} />
           <WaveBanner banner={banner} />

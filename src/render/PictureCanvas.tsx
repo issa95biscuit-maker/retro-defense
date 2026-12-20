@@ -42,8 +42,18 @@ function DirectPictureView({
   useEffect(() => {
     const presenter = createPicturePresenter<SkPicture>(nativeApi)
     sinkRef.current = (p) => {
-      const v = view.current
-      if (!v || !presenter.present(v.nativeId, p)) p.dispose()
+      const v = view.current as (SkiaPictureView & { setPicture?: (pic: SkPicture) => void }) | null
+      if (!v) {
+        p.dispose()
+        return
+      }
+      // Android : nativeId + SkiaViewApi. Web : la vue expose setPicture, pas nativeId.
+      if (typeof v.nativeId === 'number' && presenter.present(v.nativeId, p)) return
+      if (typeof v.setPicture === 'function') {
+        v.setPicture(p)
+        return
+      }
+      p.dispose()
     }
     return () => {
       sinkRef.current = null

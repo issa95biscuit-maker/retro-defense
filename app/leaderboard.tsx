@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router'
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
 import { ellipsify } from '@/src/wallet-format'
 import { useCallback, useEffect, useState } from 'react'
-import { FlatList, StyleSheet, Text, View } from 'react-native'
+import { FlatList, Platform, StyleSheet, Text, View } from 'react-native'
 import { CoinGeckoAttribution, Disclaimer } from '@/components/legal'
 import { NeonButton } from '@/components/neon-button'
 import { Panel } from '@/components/panel'
@@ -48,7 +48,11 @@ export default function LeaderboardScreen() {
         <View style={styles.side}>
           <PixelTitle size="lg">CLASSEMENT</PixelTitle>
           <Text style={[styles.dim, smFont]}>Jour (UTC) : {date}</Text>
-          <Text style={[styles.dim, smFont]}>{me ? 'Votre wallet : ' + ellipsify(me) : 'Wallet non connecté'}</Text>
+          {Platform.OS !== 'web' ? (
+            <Text style={[styles.dim, smFont]}>{me ? 'Votre wallet : ' + ellipsify(me) : 'Wallet non connecté'}</Text>
+          ) : (
+            <Text style={[styles.dim, smFont]}>Démo web : classement en lecture seule.</Text>
+          )}
           {myRow ? (
             <Text style={styles.mineRank} accessibilityLabel={'Votre rang : ' + myRow.rank}>
               VOTRE RANG #{myRow.rank}

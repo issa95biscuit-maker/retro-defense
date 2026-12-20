@@ -164,18 +164,23 @@ describe('en-têtes de sécurité, CORS, erreurs', () => {
     expect(await fail(req, 400, 'bad_input').json()).toEqual({ ok: false, error: 'bad_input' });
   });
 
-  test('CORS : aucun en-tête sans ALLOWED_ORIGIN ; avec, seulement pour cette origine', async () => {
+  test('CORS : GET lisible par un navigateur ; POST seulement pour ALLOWED_ORIGIN', async () => {
     jest.resetModules();
     let http = await import('../lib/http');
-    const withOrigin = (o: string) => new Request('https://x.test/', { headers: { origin: o } });
-    expect(http.json(withOrigin('https://a.test'), {}).headers.get('access-control-allow-origin')).toBeNull();
-    expect(http.preflight(withOrigin('https://a.test')).headers.get('access-control-allow-origin')).toBeNull();
+    const withOrigin = (o: string, method = 'GET') => new Request('https://x.test/', { method, headers: { origin: o } });
+    expect(http.json(withOrigin('https://a.test'), {}).headers.get('access-control-allow-origin')).toBe('https://a.test');
+    expect(http.preflight(withOrigin('https://a.test', 'OPTIONS')).headers.get('access-control-allow-origin')).toBe(
+      'https://a.test',
+    );
+    expect(http.json(withOrigin('https://a.test', 'POST'), {}).headers.get('access-control-allow-origin')).toBeNull();
     process.env.ALLOWED_ORIGIN = 'https://a.test';
     jest.resetModules();
     http = await import('../lib/http');
-    expect(http.json(withOrigin('https://a.test'), {}).headers.get('access-control-allow-origin')).toBe('https://a.test');
-    expect(http.json(withOrigin('https://evil.test'), {}).headers.get('access-control-allow-origin')).toBeNull();
-    const pf = http.preflight(withOrigin('https://a.test'));
+    expect(http.json(withOrigin('https://a.test', 'POST'), {}).headers.get('access-control-allow-origin')).toBe(
+      'https://a.test',
+    );
+    expect(http.json(withOrigin('https://evil.test', 'POST'), {}).headers.get('access-control-allow-origin')).toBeNull();
+    const pf = http.preflight(withOrigin('https://a.test', 'OPTIONS'));
     expect(pf.status).toBe(204);
     expect(pf.headers.get('access-control-allow-methods')).toContain('POST');
   });

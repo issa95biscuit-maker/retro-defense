@@ -2,7 +2,7 @@ import Constants from 'expo-constants'
 import { useRouter } from 'expo-router'
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
 import { useEffect, useState } from 'react'
-import { StyleSheet, Switch, Text, View } from 'react-native'
+import { Platform, StyleSheet, Switch, Text, View } from 'react-native'
 import { CoinGeckoAttribution, Disclaimer } from '@/components/legal'
 import { NeonButton } from '@/components/neon-button'
 import { Panel } from '@/components/panel'
@@ -106,8 +106,18 @@ export default function SettingsScreen() {
             </Text>
           </Panel>
           <Panel>
-            <Toggle label="Son" value={st.sound} textSize={st.textSize} onChange={(v) => void updateSettings({ sound: v })} />
-            <Toggle label="Musique" value={st.music} textSize={st.textSize} onChange={(v) => void updateSettings({ music: v })} />
+            <Toggle
+              label="Son"
+              value={st.sound}
+              textSize={st.textSize}
+              onChange={(v) => void updateSettings({ sound: v })}
+            />
+            <Toggle
+              label="Musique"
+              value={st.music}
+              textSize={st.textSize}
+              onChange={(v) => void updateSettings({ music: v })}
+            />
           </Panel>
           <NeonButton
             small
@@ -123,23 +133,37 @@ export default function SettingsScreen() {
           />
         </View>
         <View style={styles.col}>
-          <Panel title="WALLET" tone="magenta">
-            <Text style={[styles.txt, txtSize]}>{account ? ellipsify(account.address.toBase58()) : 'Non connecté'}</Text>
-            {account ? (
-              <NeonButton
-                small
-                title="DÉCONNECTER"
-                accessibilityLabel="Déconnecter le wallet"
-                variant="ghost"
-                onPress={() => void onDisconnect()}
-              />
-            ) : null}
-            {msg ? <Text style={[styles.dim, dimSize]}>{msg}</Text> : null}
-          </Panel>
+          {Platform.OS !== 'web' ? (
+            <Panel title="WALLET" tone="magenta">
+              <Text style={[styles.txt, txtSize]}>
+                {account ? ellipsify(account.address.toBase58()) : 'Non connecté'}
+              </Text>
+              {account ? (
+                <NeonButton
+                  small
+                  title="DÉCONNECTER"
+                  accessibilityLabel="Déconnecter le wallet"
+                  variant="ghost"
+                  onPress={() => void onDisconnect()}
+                />
+              ) : null}
+              {msg ? <Text style={[styles.dim, dimSize]}>{msg}</Text> : null}
+            </Panel>
+          ) : (
+            <Panel title="DÉMO WEB" tone="magenta">
+              <Text style={[styles.txt, txtSize]}>
+                Jouable sans wallet. Le classement signé reste réservé à l’appli Android.
+              </Text>
+            </Panel>
+          )}
           <Panel title="À PROPOS">
             <Text style={styles.about}>RETRO Defense · version {version}</Text>
-            <Text style={[styles.dim, dimSize]}>Classement : {PROXY_URL ? 'proxy configuré' : 'proxy non configuré (n/d)'}</Text>
-            <Text style={[styles.dim, dimSize]}>Données de marché : écosystème Solana, mises à jour chaque jour (UTC).</Text>
+            <Text style={[styles.dim, dimSize]}>
+              Classement : {PROXY_URL ? 'proxy configuré' : 'proxy non configuré (n/d)'}
+            </Text>
+            <Text style={[styles.dim, dimSize]}>
+              Données de marché : écosystème Solana, mises à jour chaque jour (UTC).
+            </Text>
             <Disclaimer />
             <CoinGeckoAttribution />
           </Panel>

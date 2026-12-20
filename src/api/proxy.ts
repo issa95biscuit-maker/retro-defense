@@ -1,8 +1,10 @@
 import { loadCachedLevel, saveCachedLevel } from '@/src/api/levelCache'
+import { fetchDailyLevelFromPublicMarkets } from '@/src/api/dailyFromPublic'
 import type { DailyLevel, LevelResult } from '@/src/game/level-types'
 
 /** Seule variable côté appli. Aucune clé : le proxy détient les secrets. */
-export const PROXY_URL = (process.env.EXPO_PUBLIC_PROXY_URL ?? '').replace(/\/+$/, '')
+export const DEFAULT_PROXY_URL = 'https://retro-defense-proxy.vercel.app'
+export const PROXY_URL = (process.env.EXPO_PUBLIC_PROXY_URL || DEFAULT_PROXY_URL).replace(/\/+$/, '')
 
 async function getJson(path: string, timeoutMs = 8000): Promise<unknown> {
   if (!PROXY_URL) throw new Error('no_proxy')
@@ -38,7 +40,17 @@ export async function fetchDailyLevel(): Promise<LevelResult> {
     // proxy injoignable : on tente le cache ci-dessous
   }
   const cached = await loadCachedLevel(utcToday())
-  return cached ? { kind: 'ok', level: cached } : { kind: 'unavailable' }
+  if (cached) return { kind: 'ok', level: cached }
+  // Navigateur : le proxy de production n'envoie pas encore d'en-tête CORS.
+  // Repli : mêmes règles de génération, API CoinGecko publique (CORS *), sans clé.
+  if (typeof document !== 'undefined') {
+    const generated = await fetchDailyLevelFromPublicMarkets()
+    if (generated) {
+      await saveCachedLevel(generated)
+      return { kind: 'ok', level: generated }
+    }
+  }
+  return { kind: 'unavailable' }
 }
 
 export interface LeaderboardRow {

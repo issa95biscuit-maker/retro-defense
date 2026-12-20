@@ -28,6 +28,7 @@ import { drawCockpit, type CockpitFx } from './drawCockpit'
 import { playSfx } from '@/src/audio/sound'
 import { haptic } from './haptics'
 import { PictureCanvas, type PictureSink } from './PictureCanvas'
+import { pointerXY } from './pointer'
 
 const END_HOLD_MS = 1600
 const INTRO_MS = 1800
@@ -213,8 +214,10 @@ export function CockpitOverlay({
     }
     const touches = e.nativeEvent.changedTouches?.length ? e.nativeEvent.changedTouches : [e.nativeEvent]
     for (const t of touches) {
-      const x = t.locationX
-      const y = t.locationY
+      const p = pointerXY(t)
+      if (!p) continue
+      const x = p.x
+      const y = p.y
       fx.current.shotX = x
       fx.current.shotY = y
       fx.current.shotAt = performance.now()

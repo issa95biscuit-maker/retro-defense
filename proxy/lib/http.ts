@@ -97,12 +97,17 @@ function memoryLimitOk(id: string, limit: number): boolean {
 }
 
 /**
- * CORS limité : l'appli native n'en a pas besoin. On n'autorise un navigateur
- * que si ALLOWED_ORIGIN est défini (optionnel), sinon aucun en-tête CORS.
+ * CORS : l'appli native n'en a pas besoin.
+ * GET (niveau du jour, classement, santé) : le navigateur de la démo web peut lire la réponse.
+ * POST (score signé) : seulement si ALLOWED_ORIGIN correspond, comme avant.
  */
 function corsHeaders(req: Request): Record<string, string> {
-  const allowed = process.env.ALLOWED_ORIGIN;
   const origin = req.headers.get('origin');
+  if (!origin) return {};
+  if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') {
+    return { 'access-control-allow-origin': origin, vary: 'Origin' };
+  }
+  const allowed = process.env.ALLOWED_ORIGIN;
   if (allowed && origin === allowed) {
     return { 'access-control-allow-origin': allowed, vary: 'Origin' };
   }
