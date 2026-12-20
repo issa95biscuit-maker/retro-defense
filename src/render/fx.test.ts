@@ -9,6 +9,8 @@ import {
   cancelRecycleHold,
   currentStreak,
   flashAlpha,
+  generatorCharge,
+  generatorSurge,
   particleAt,
   particles,
   popScale,
@@ -240,5 +242,32 @@ describe('barre de PV arcade du boss', () => {
     expect(bossBarPctText(0.501)).toBe('51%')
     expect(bossBarPctText(0.001)).toBe('1%')
     expect(bossBarPctText(0)).toBe('0%')
+  })
+})
+
+describe('jauge de charge des générateurs', () => {
+  it('monte de 0 à 1 entre la pose et nextActionTick et reste bornée', () => {
+    expect(generatorCharge(100, 460, 360)).toBe(0)
+    expect(generatorCharge(280, 460, 360)).toBeCloseTo(0.5, 5)
+    expect(generatorCharge(424, 460, 360)).toBeCloseTo(0.9, 5)
+    expect(generatorCharge(460, 460, 360)).toBe(1)
+    expect(generatorCharge(500, 460, 360)).toBe(1)
+    // bornes défensives (valeurs invalides ou non-générateur)
+    expect(generatorCharge(100, 0, 360)).toBe(0)
+    expect(generatorCharge(100, 460, 0)).toBe(0)
+    expect(generatorCharge(0, 600, 360)).toBe(0)
+  })
+  it('déclenche la pulsation de surtension uniquement en fin de charge (≥ genSurgeStart)', () => {
+    expect(generatorSurge(0, 1000)).toBe(0)
+    expect(generatorSurge(F.genSurgeStart - 0.01, 1000)).toBe(0)
+    const late = generatorSurge(0.95, 1000)
+    expect(late).toBeGreaterThan(0)
+    expect(late).toBeLessThanOrEqual(1)
+    expect(generatorSurge(1, 0)).toBeGreaterThan(0)
+  })
+  it('drawGame utilise la jauge de charge sur les générateurs', () => {
+    const draw = fs.readFileSync(path.join(__dirname, 'drawGame.ts'), 'utf8')
+    expect(draw).toContain('generatorCharge(s.tick, r.nextActionTick, GEN_INTERVAL_TICKS)')
+    expect(draw).toContain('generatorSurge(charge, now)')
   })
 })

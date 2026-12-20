@@ -413,6 +413,28 @@ export function bossBarPctText(ratio: number): string {
   return PCT_TEXT[pct]
 }
 
+// ------------------------------------------------------------------ jauge de charge des générateurs (visuel seul)
+
+/**
+ * Progression de charge 0..1 d'un générateur vers sa prochaine production d'énergie (lecture seule).
+ * 0 juste après la pose ou une production, 1 juste avant le +25 ⚡.
+ */
+export function generatorCharge(tick: number, nextActionTick: number, intervalTicks: number): number {
+  if (!(intervalTicks > 0) || !(nextActionTick > 0)) return 0
+  const remaining = nextActionTick - tick
+  if (remaining <= 0) return 1
+  const ratio = 1 - remaining / intervalTicks
+  return ratio <= 0 ? 0 : ratio >= 1 ? 1 : ratio
+}
+
+/** Pulsation 0..1 dans la phase finale de charge (≥ genSurgeStart) juste avant la production d'énergie. */
+export function generatorSurge(charge: number, now: number): number {
+  if (charge < F.genSurgeStart) return 0
+  const ramp = (charge - F.genSurgeStart) / Math.max(1 - F.genSurgeStart, 0.01)
+  const pulse = 0.5 + 0.5 * Math.sin((now / F.genSurgePulseMs) * Math.PI * 2)
+  return Math.min(ramp, 1) * (0.4 + 0.6 * pulse)
+}
+
 // ------------------------------------------------------------------ remise à zéro (nouvelle partie)
 
 export function resetFx(): void {

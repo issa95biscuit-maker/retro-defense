@@ -326,6 +326,12 @@ export const sizes = {
       bossBarFont: 11,
       bossBarTrailPerSec: 0.35, // vitesse de rattrapage de la traînée de dégâts (fraction de barre / s)
       bossBarFlashMs: 140,
+      // jauge de charge en direct sur les générateurs (visuel seul, 60 fps sans allocation)
+      genBarWidth: 0.56, // fraction de case
+      genBarHeight: 3,
+      genBarOffset: 0.34, // fraction de case sous le centre du robot (au pied du générateur)
+      genSurgeStart: 0.85, // au-delà de 85 % de charge, le cœur et la jauge pulsent juste avant le +25 ⚡
+      genSurgePulseMs: 180,
     },
     /** Durée max d'une frame pour le pas de simulation (après une mise en arrière-plan). */
     maxFrameMs: 250,

@@ -16,6 +16,8 @@ import {
   comboText,
   currentStreak,
   flashAlpha,
+  generatorCharge,
+  generatorSurge,
   particleAt,
   particles,
   popScale,
@@ -54,6 +56,7 @@ const G = sizes.game
 const F = G.fx
 const V = G.view
 const TAU = Math.PI * 2
+const GEN_INTERVAL_TICKS = Math.max(1, Math.round(GAME_CONFIG.robots.generator.intervalSec * GAME_CONFIG.tickRate))
 
 const ROBOT_COLOR: Record<RobotType, ColorKey> = { generator: 'generator', laser: 'laser', shield: 'shield' }
 const ALIEN_COLOR: Record<AlienType, ColorKey> = { fast: 'fast', tank: 'tank', flyer: 'flyer', boss: 'boss' }
@@ -366,8 +369,21 @@ function drawRobot(canvas: SkCanvas, s: GameState, r: Robot, v: BoardView, now: 
   const stroke = G.strokeWidth
   shadow(canvas, x, P.y + 0.3 * cs, cs, 0.32 * pop, hi)
   if (r.type === 'generator') {
+    const charge = generatorCharge(s.tick, r.nextActionTick, GEN_INTERVAL_TICKS)
+    const surge = generatorSurge(charge, now)
     drawVolume(canvas, sh.generator, x, y, scale, color, stroke, layers, hi)
-    fillShape(canvas, sh.generatorCore, x, y, scale, scale, color, 0.55 + 0.45 * Math.sin(now / 250 + r.id))
+    fillShape(canvas, sh.generatorCore, x, y, scale, scale, color, 0.3 + 0.7 * charge)
+    if (surge > 0) fillShape(canvas, sh.generatorCore, x, y, scale, scale, 'hitFlash', surge * 0.65)
+    if (charge > 0) {
+      const bw = cs * F.genBarWidth
+      const left = x - bw / 2
+      const top = y + F.genBarOffset * cs
+      fillShape(canvas, sh.unitRect, left - 1, top - 1, bw + 2, F.genBarHeight + 2, 'hpBack', 0.78)
+      fillShape(canvas, sh.unitRect, left, top, bw * charge, F.genBarHeight, surge > 0 ? 'gold' : color, 0.92)
+      if (charge > 0.08) {
+        fillShape(canvas, sh.unitRect, left + bw * charge - 2, top, 2, F.genBarHeight, 'hitFlash', 0.85)
+      }
+    }
     if (fl > 0) flashShape(canvas, sh.generator, x, y, scale, fl * 0.8)
   } else if (r.type === 'laser') {
     let kick = 0
