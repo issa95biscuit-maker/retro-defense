@@ -5,7 +5,8 @@ import { NeonButton } from '@/components/neon-button'
 import { PROXY_URL, utcToday } from '@/src/api/proxy'
 import { buildScoreMessage } from '@/src/api/scoreMessage'
 import { encodeBase58, extractSignature, postScore, submitResultText, uuidV4 } from '@/src/api/submitScore'
-import { colors, fonts, sizes, space } from '@/src/theme'
+import { getSettings, subscribeSettings } from '@/src/settings'
+import { colors, scaledFont, sizes, space, themeColor } from '@/src/theme'
 import { ellipsify } from '@/src/wallet-format'
 
 type Phase = 'idle' | 'connecting' | 'signing' | 'sending' | 'done'
@@ -18,12 +19,15 @@ export function ScoreSubmit({ score, date, mode }: { score: number; date: string
   const { account, connect, signMessages } = useMobileWallet()
   const [phase, setPhase] = useState<Phase>('idle')
   const [result, setResult] = useState<{ text: string; tone: 'ok' | 'warn' | 'error' } | null>(null)
+  const [settings, setSettings] = useState(() => getSettings())
   const today = utcToday()
   const alive = useRef(true)
   useEffect(() => {
     alive.current = true
+    const unsub = subscribeSettings(setSettings)
     return () => {
       alive.current = false
+      unsub()
     }
   }, [])
   const safeSet = {
@@ -31,13 +35,15 @@ export function ScoreSubmit({ score, date, mode }: { score: number; date: string
     result: (r: { text: string; tone: 'ok' | 'warn' | 'error' } | null) => alive.current && setResult(r),
   }
 
+  const smFont = { fontSize: scaledFont(sizes.font.sm, settings.textSize) }
+
   if (Platform.OS === 'web') {
-    return <Text style={styles.dim}>Démo web : score local uniquement, sans envoi au classement.</Text>
+    return <Text style={[styles.dim, smFont]}>Démo web : score local uniquement, sans envoi au classement.</Text>
   }
-  if (mode !== 'daily') return <Text style={styles.dim}>Entraînement : score non classé.</Text>
+  if (mode !== 'daily') return <Text style={[styles.dim, smFont]}>Entraînement : score non classé.</Text>
   if (date !== today) {
     return (
-      <Text style={styles.dim}>
+      <Text style={[styles.dim, smFont]}>
         Ce niveau date du {date ?? 'n/d'} : seul le niveau du jour ({today}) est classé.
       </Text>
     )
@@ -105,7 +111,14 @@ export function ScoreSubmit({ score, date, mode }: { score: number; date: string
           : account
             ? 'Signer et envoyer mon score'
             : 'Connecter le wallet pour envoyer'
-  const toneColor = result?.tone === 'ok' ? colors.up : result?.tone === 'warn' ? colors.warn : colors.danger
+  const cb = settings.colorblind
+  const toneColor =
+    result?.tone === 'ok'
+      ? themeColor('up', cb)
+      : result?.tone === 'warn'
+        ? themeColor('warn', cb)
+        : themeColor('danger', cb)
+  const tonePrefix = result?.tone === 'ok' ? '✔ ' : result?.tone === 'warn' ? '⚠ ' : '✖ '
 
   return (
     <View style={styles.box}>
@@ -118,13 +131,13 @@ export function ScoreSubmit({ score, date, mode }: { score: number; date: string
         onPress={() => void submit()}
       />
       {busy ? <ActivityIndicator color={colors.accent} /> : null}
-      <Text style={styles.dim}>
+      <Text style={[styles.dim, smFont]}>
         {account ? 'Wallet : ' + ellipsify(account.address.toBase58()) + ' · ' : ''}Signature d’un message, aucune
         transaction.
       </Text>
       {result ? (
-        <Text accessibilityLiveRegion="polite" style={[styles.result, { color: toneColor }]}>
-          {result.tone === 'ok' ? '✔ ' : '✖ '}
+        <Text accessibilityLiveRegion="polite" style={[styles.result, smFont, { color: toneColor }]}>
+          {tonePrefix}
           {result.text}
         </Text>
       ) : null}
@@ -136,5 +149,4 @@ const styles = StyleSheet.create({
   box: { gap: space.sm },
   dim: { color: colors.textDim, fontSize: sizes.font.sm },
   result: { fontSize: sizes.font.sm, fontWeight: '700' },
-  resultPixel: { fontFamily: fonts.pixel, fontSize: sizes.pixel.xs },
 })
