@@ -24,6 +24,12 @@ describe('palette et mode daltonien', () => {
     expect(themeColor('bg', true)).toBe(colors.bg)
   })
 
+
+  it('distingue aussi danger et hausse en mode daltonien (palette et HUD)', () => {
+    expect(themeColor('danger', true)).not.toBe(themeColor('up', true))
+    expect(themeColor('danger', true)).not.toBe(colors.danger)
+  })
+
   it('chaque surcharge daltonienne est un code hexadécimal valide', () => {
     for (const hex of Object.values(colorblindOverrides)) {
       expect(hex).toMatch(/^#[0-9A-F]{6}$/i)
@@ -45,5 +51,10 @@ describe('taille de police réglable', () => {
       expect(Number.isInteger(scaledFont(v, 'large'))).toBe(true)
     }
     expect(scaledFont(15, 'large')).toBe(18)
+  })
+  it('met aussi à l’échelle les polices de la palette en jeu', () => {
+    expect(scaledFont(sizes.game.paletteNameFont, 'normal')).toBe(sizes.game.paletteNameFont)
+    expect(scaledFont(sizes.game.paletteNameFont, 'large')).toBeGreaterThan(sizes.game.paletteNameFont)
+    expect(scaledFont(sizes.game.paletteTextFont, 'large')).toBeGreaterThan(sizes.game.paletteTextFont)
   })
 })

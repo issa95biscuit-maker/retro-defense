@@ -36,6 +36,7 @@ export function GameTopBar({
   const { colorblind: cb, textSize } = getSettings()
   const upCol = themeColor('up', cb)
   const downCol = themeColor('down', cb)
+  const dangerCol = themeColor('danger', cb)
   const bossCol = themeColor('boss', cb)
   return (
     <View style={styles.topBar}>
@@ -57,7 +58,7 @@ export function GameTopBar({
         <Text style={[styles.dimSmall, { fontSize: scaledFont(sizes.font.xs, textSize) }]} numberOfLines={1}>
           {levelTitle} · Score {hud.score} · {hud.kills} éliminés
           {hud.wave > 0 && hud.aliensLeft > 0 ? (
-            <Text style={styles.aliensLeft} accessibilityLabel={`${hud.aliensLeft} aliens restants`}>
+            <Text style={[styles.aliensLeft, { color: dangerCol }]} accessibilityLabel={`${hud.aliensLeft} aliens restants`}>
               {' · 👾 '}
               {hud.aliensLeft}
             </Text>

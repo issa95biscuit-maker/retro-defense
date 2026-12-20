@@ -64,7 +64,7 @@ import { resetCamera, screenToCell, startCrtOff, triggerCamera } from '@/src/ren
 import { computeBoardView, projectPoint, type BoardView } from '@/src/render/projection'
 import { getSettings } from '@/src/settings'
 import { PictureCanvas, type PictureSink } from '@/src/render/PictureCanvas'
-import { colors, fonts, scaledFont, sizes, space } from '@/src/theme'
+import { colors, fonts, scaledFont, sizes, space, themeColor } from '@/src/theme'
 
 const G = sizes.game
 const ROBOTS: RobotType[] = ['generator', 'laser', 'shield']
@@ -627,7 +627,7 @@ function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void })
           ) : null}
           {hud.status !== 'playing' ? (
             <View pointerEvents="none" style={styles.overlay}>
-              <Text style={[styles.bigText, { color: hud.status === 'victory' ? colors.accent : colors.danger }]}>
+              <Text style={[styles.bigText, { color: hud.status === 'victory' ? colors.accent : themeColor('danger', getSettings().colorblind) }]}>
                 {hud.status === 'victory' ? 'VICTOIRE !' : 'PERCÉ !'}
               </Text>
             </View>

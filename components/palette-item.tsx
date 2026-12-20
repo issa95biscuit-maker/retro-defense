@@ -3,7 +3,8 @@ import { GAME_CONFIG } from '@/src/game/config'
 import type { RobotType } from '@/src/game/types'
 import { ROBOT_NAMES, type LevelLabels } from '@/src/game/view'
 import { RobotIcon } from '@/src/render/RobotIcon'
-import { colors, fonts, sizes } from '@/src/theme'
+import { getSettings } from '@/src/settings'
+import { colors, fonts, scaledFont, sizes, themeColor } from '@/src/theme'
 
 const G = sizes.game
 
@@ -23,6 +24,12 @@ interface Props {
 export function PaletteItem({ robot: r, energy, cooldown: cd, selected: sel, bonus, flash, onSelect }: Props) {
   const cfg = GAME_CONFIG.robots[r]
   const poor = energy < cfg.cost
+  const { colorblind: cb, textSize } = getSettings()
+  const dangerCol = themeColor('danger', cb)
+  const upCol = themeColor('up', cb)
+  const nameFont = scaledFont(G.paletteNameFont, textSize)
+  const textFont = scaledFont(G.paletteTextFont, textSize)
+  const cdFont = scaledFont(sizes.pixel.xs, textSize)
   return (
     <Pressable
       accessibilityRole="button"
@@ -48,19 +55,29 @@ export function PaletteItem({ robot: r, energy, cooldown: cd, selected: sel, bon
         ]}
       />
       <Text
-        style={[styles.itemName, { color: colors[r] }]}
+        style={[styles.itemName, { color: colors[r], fontSize: nameFont }]}
         numberOfLines={1}
         adjustsFontSizeToFit
-        minimumFontScale={0.9}
+        minimumFontScale={0.85}
       >
         {ROBOT_NAMES[r].toUpperCase()}
       </Text>
       <View style={styles.itemRow}>
-        <Text style={[styles.itemCost, poor && { color: colors.danger }]}>⚡ {cfg.cost}</Text>
+        <Text
+          style={[styles.itemCost, { fontSize: textFont }, poor && { color: dangerCol }]}
+          numberOfLines={1}
+        >
+          ⚡ {cfg.cost}
+        </Text>
         <RobotIcon type={r} size={G.paletteIconSize} />
       </View>
       {bonus ? (
-        <Text style={styles.itemBonus} numberOfLines={1}>
+        <Text
+          style={[styles.itemBonus, { color: upCol, fontSize: textFont }]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.85}
+        >
           {bonus.symbol} {bonus.pct}
         </Text>
       ) : null}
@@ -69,7 +86,7 @@ export function PaletteItem({ robot: r, energy, cooldown: cd, selected: sel, bon
           pointerEvents="none"
           style={[styles.cooldown, { height: `${Math.min((cd / (cfg.cooldownSec * 10)) * 100, 100)}%` }]}
         >
-          <Text style={styles.cooldownText}>{(cd / 10).toFixed(1)}</Text>
+          <Text style={[styles.cooldownText, { fontSize: cdFont }]}>{(cd / 10).toFixed(1)}</Text>
         </View>
       ) : null}
     </Pressable>
