@@ -657,6 +657,72 @@ export function bossKillBarAlpha(now: number): number {
   return 1 - t
 }
 
+// ------------------------------------------------------------------ transition de vague & arrivée du Boss (visuel seul)
+
+export const wavePulse = { active: false, start: -1e9 }
+
+/** Déclenche le balayage néon sur la grille à l'annonce d'une nouvelle vague (visuel seul). */
+export function triggerWavePulse(now: number): void {
+  wavePulse.active = true
+  wavePulse.start = now
+}
+
+/** Avancement 0..1 du balayage de vague, ou -1 si terminé/inactif. */
+export function wavePulseProgress(now: number): number {
+  if (!wavePulse.active) return -1
+  const t = (now - wavePulse.start) / F.wavePulseMs
+  if (t < 0 || t >= 1) {
+    if (t >= 1) wavePulse.active = false
+    return -1
+  }
+  return t
+}
+
+/** Position X (en cases) du front de balayage de vague, parcourant le plateau de droite (span) à gauche (0). */
+export function wavePulseSweepX(progress: number, span: number): number {
+  const clamped = progress <= 0 ? 0 : progress >= 1 ? 1 : progress
+  const eased = 1 - (1 - clamped) * (1 - clamped)
+  return span * (1 - eased)
+}
+
+export const bossSpawn = { active: false, lane: 0, x: 0, start: -1e9 }
+
+/** Déclenche la séquence d'arrivée du Boss (couloir lumineux, faisceau warp, portail et particules ; visuel seul). */
+export function triggerBossSpawn(lane: number, x: number, now: number): void {
+  bossSpawn.active = true
+  bossSpawn.lane = lane
+  bossSpawn.x = x
+  bossSpawn.start = now
+  spawnParticles(x, lane + 0.5, F.bossSpawnParticles, 'boss', now, F.particleSpeed * 1.15)
+}
+
+/** Avancement 0..1 de l'animation d'arrivée du Boss, ou -1 si terminée/inactive. */
+export function bossSpawnProgress(now: number): number {
+  if (!bossSpawn.active) return -1
+  const t = (now - bossSpawn.start) / F.bossSpawnMs
+  if (t < 0 || t >= 1) {
+    if (t >= 1) bossSpawn.active = false
+    return -1
+  }
+  return t
+}
+
+/** Avancement 0..1 de la i-ème onde de portail à l'arrivée du Boss, ou -1 avant son départ / après sa fin. */
+export function bossSpawnWaveProgress(now: number, waveIndex: number): number {
+  if (!bossSpawn.active || waveIndex < 0 || waveIndex >= F.bossSpawnWaveCount) return -1
+  const elapsed = now - (bossSpawn.start + waveIndex * F.bossSpawnWaveStepMs)
+  if (elapsed < 0 || elapsed >= F.bossSpawnWaveDurationMs) return -1
+  return elapsed / F.bossSpawnWaveDurationMs
+}
+
+/** Intensité 0..bossSpawnBorderAlpha de la bordure d'alerte arcade à l'arrivée du Boss (2 pulsations décroissantes). */
+export function bossSpawnBorderAlpha(now: number): number {
+  const prog = bossSpawnProgress(now)
+  if (prog < 0) return 0
+  const pulse = 0.35 + 0.65 * Math.abs(Math.sin(prog * Math.PI * 2))
+  return F.bossSpawnBorderAlpha * (1 - prog) * pulse
+}
+
 // ------------------------------------------------------------------ remise à zéro (nouvelle partie)
 
 export function resetFx(): void {
@@ -681,5 +747,9 @@ export function resetFx(): void {
   bossHud.hitUntil = -1e9
   bossKill.active = false
   bossKill.start = -1e9
+  wavePulse.active = false
+  wavePulse.start = -1e9
+  bossSpawn.active = false
+  bossSpawn.start = -1e9
   particleCursor = 0
 }

@@ -15,6 +15,10 @@ import {
   bossKillFlashAlpha,
   bossKillProgress,
   bossKillWaveProgress,
+  bossSpawn,
+  bossSpawnBorderAlpha,
+  bossSpawnProgress,
+  bossSpawnWaveProgress,
   cancelRecycleHold,
   currentStreak,
   flashAlpha,
@@ -33,6 +37,9 @@ import {
   tankStompImpact,
   trackedHeat,
   updateLaserHeat,
+  wavePulse,
+  wavePulseProgress,
+  wavePulseSweepX,
   particleAt,
   particles,
   popScale,
@@ -55,7 +62,9 @@ import {
   sweepTracked,
   track,
   trackedCount,
+  triggerBossSpawn,
   triggerShake,
+  triggerWavePulse,
   updateBossBar,
 } from './fx'
 
@@ -577,5 +586,60 @@ describe('séquence de destruction du boss (ondes échelonnées, flash et barre 
     expect(draw).toContain('bossKillWaveProgress(now, i)')
     expect(draw).toContain('bossKillFlashAlpha(now)')
     expect(draw).toContain('bossKillBarAlpha(now)')
+  })
+})
+
+describe('transition de vague & arrivée du Boss (visuel seul)', () => {
+  beforeEach(() => resetFx())
+
+  it('balaie la grille de droite à gauche sur wavePulseMs puis se désactive', () => {
+    expect(wavePulseProgress(1000)).toBe(-1)
+    triggerWavePulse(1000)
+    expect(wavePulse.active).toBe(true)
+    expect(wavePulseProgress(1000)).toBeCloseTo(0, 5)
+    expect(wavePulseSweepX(0, 9.5)).toBeCloseTo(9.5, 5)
+    const mid = wavePulseProgress(1000 + F.wavePulseMs / 2)
+    expect(mid).toBeCloseTo(0.5, 5)
+    expect(wavePulseSweepX(mid, 9.5)).toBeCloseTo(9.5 * 0.25, 5)
+    expect(wavePulseSweepX(1, 9.5)).toBeCloseTo(0, 5)
+    expect(wavePulseProgress(1000 + F.wavePulseMs)).toBe(-1)
+    expect(wavePulse.active).toBe(false)
+  })
+
+  it("déclenche l'arrivée du Boss avec portails échelonnés, bordure d'alerte, particules et remise à zéro", () => {
+    expect(bossSpawnProgress(2000)).toBe(-1)
+    expect(bossSpawnBorderAlpha(2000)).toBe(0)
+    triggerBossSpawn(2, 9.3, 2000)
+    expect(bossSpawn).toEqual({ active: true, lane: 2, x: 9.3, start: 2000 })
+    expect(bossSpawnProgress(2000)).toBeCloseTo(0, 5)
+    expect(bossSpawnWaveProgress(2000, 0)).toBeCloseTo(0, 5)
+    expect(bossSpawnWaveProgress(2000, 1)).toBe(-1)
+    const t1 = 2000 + F.bossSpawnWaveStepMs + 10
+    expect(bossSpawnWaveProgress(t1, 0)).toBeGreaterThan(bossSpawnWaveProgress(t1, 1))
+    expect(bossSpawnWaveProgress(t1, 1)).toBeGreaterThan(0)
+    expect(bossSpawnWaveProgress(t1, -1)).toBe(-1)
+    expect(bossSpawnWaveProgress(t1, F.bossSpawnWaveCount)).toBe(-1)
+
+    const border = bossSpawnBorderAlpha(2000 + F.bossSpawnMs * 0.25)
+    expect(border).toBeGreaterThan(0)
+    expect(border).toBeLessThanOrEqual(F.bossSpawnBorderAlpha)
+    expect(bossSpawnBorderAlpha(2000 + F.bossSpawnMs)).toBe(0)
+    expect(particles.some((p) => p.active && p.color === 'boss')).toBe(true)
+
+    resetFx()
+    expect(wavePulse.active).toBe(false)
+    expect(bossSpawn.active).toBe(false)
+    expect(bossSpawnBorderAlpha(2000)).toBe(0)
+  })
+
+  it('est branché dans drawGame.ts et app/game.tsx sans toucher au score ni au moteur', () => {
+    const draw = fs.readFileSync(path.join(__dirname, 'drawGame.ts'), 'utf8')
+    const game = fs.readFileSync(path.join(__dirname, '..', '..', 'app', 'game.tsx'), 'utf8')
+    expect(draw).toContain('drawWavePulse(canvas, v, now, k)')
+    expect(draw).toContain('drawBossSpawnFloor(canvas, v, now, k)')
+    expect(draw).toContain('drawBossSpawnFx(canvas, v, now, hi)')
+    expect(draw).toContain('drawBossSpawnAlert(canvas, v, now)')
+    expect(game).toContain('triggerWavePulse(now)')
+    expect(game).toContain('triggerBossSpawn(')
   })
 })

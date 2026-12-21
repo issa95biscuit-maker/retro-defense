@@ -61,7 +61,9 @@ import {
   startCellPress,
   startRecycleHold,
   streak,
+  triggerBossSpawn,
   triggerShake,
+  triggerWavePulse,
 } from '@/src/render/fx'
 import { playSfx, startMusic, stopMusic } from '@/src/audio/sound'
 import { haptic } from '@/src/render/haptics'
@@ -337,6 +339,7 @@ function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void })
             break
           case 'waveStart': {
             playSfx('wave')
+            triggerWavePulse(now)
             const v = layoutRef.current
             if (v) {
               projectPoint(v, v.span * 0.8, v.lanes / 2, focus)
@@ -354,6 +357,7 @@ function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void })
             haptic.boss()
             playSfx('boss')
             triggerShake(now, G.fx.shakeBossSpawn)
+            triggerBossSpawn(e.lane, (layoutRef.current?.cols ?? 9) + 0.3, now)
             if (layoutRef.current) {
               projectPoint(layoutRef.current, layoutRef.current.cols + 0.3, e.lane + 0.5, focus)
               triggerCamera('boss', now, focus.x, focus.y)

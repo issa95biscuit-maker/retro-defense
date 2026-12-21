@@ -18,6 +18,10 @@ import {
   bossKillFlashAlpha,
   bossKillProgress,
   bossKillWaveProgress,
+  bossSpawn,
+  bossSpawnBorderAlpha,
+  bossSpawnProgress,
+  bossSpawnWaveProgress,
   cellDeny,
   cellDenyAlpha,
   cellPress,
@@ -39,6 +43,8 @@ import {
   shieldWearStage,
   trackedHeat,
   updateLaserHeat,
+  wavePulseProgress,
+  wavePulseSweepX,
   particleAt,
   particles,
   popScale,
@@ -180,6 +186,7 @@ export function drawGame(canvas: SkCanvas, s: GameState, v: BoardView, now: numb
   if (bossFlash > 0) {
     fillShape(canvas, getShapes().unitRect, 0, 0, v.width, v.height, 'hitFlash', bossFlash)
   }
+  drawBossSpawnAlert(canvas, v, now)
 
   drawBossBar(canvas, s, v, now, opts.bossLabel)
   drawCombo(canvas, v, now)
@@ -270,6 +277,8 @@ function drawFloor(canvas: SkCanvas, s: GameState, v: BoardView, now: number, se
   p.line.setStrokeWidth(G.baseLineWidth * k)
   setPaint(p.line, 'baseLine', pulse)
   canvas.drawLine(0, 0, 0, v.lanes, p.line)
+  if (s.status === 'playing') drawWavePulse(canvas, v, now, k)
+  if (s.status === 'playing') drawBossSpawnFloor(canvas, v, now, k)
   if (s.status === 'playing') drawArrivalWarnings(canvas, s, v, now, k)
   if (s.status === 'playing') drawBaseThreats(canvas, s, v, now, k)
   if (selected && s.status === 'playing') drawPlacementGhosts(canvas, s, v, now, selected)
@@ -277,6 +286,62 @@ function drawFloor(canvas: SkCanvas, s: GameState, v: BoardView, now: number, se
   if (s.status === 'playing' && !s.paused) drawRecycleCell(canvas, s, now, k)
   if (s.status === 'playing' && !s.paused) drawCellDeny(canvas, now, k)
   canvas.restore()
+}
+
+/** Balayage néon sur la grille au départ d'une vague (droite → gauche, visuel seul sans allocation). */
+function drawWavePulse(canvas: SkCanvas, v: BoardView, now: number, k: number): void {
+  const prog = wavePulseProgress(now)
+  if (prog < 0) return
+  const p = getPaints()
+  const sh = getShapes()
+  const frontX = wavePulseSweepX(prog, v.span)
+  const fade = Math.sin(prog * Math.PI)
+  const bandX = Math.max(0, frontX)
+  const bandW = Math.min(F.wavePulseBandCells, v.span - bandX)
+  if (bandW > 0.01) {
+    fillShape(canvas, sh.unitRect, bandX, 0, bandW, v.lanes, 'warn', F.wavePulseAlpha * fade)
+  }
+  // ligne de front lumineuse
+  p.line.setStrokeWidth(2.6 * k)
+  setPaint(p.line, 'hitFlash', 0.65 * fade)
+  canvas.drawLine(frontX, 0, frontX, v.lanes, p.line)
+  p.line.setStrokeWidth(5.5 * k)
+  setPaint(p.line, 'warn', 0.35 * fade)
+  canvas.drawLine(frontX, 0, frontX, v.lanes, p.line)
+  // halo bref sur la zone d'arrivée à droite
+  if (prog < 0.45) {
+    const zone = Math.max(v.span - v.cols, 0.3)
+    const za = (1 - prog / 0.45) * 0.32
+    fillShape(canvas, sh.unitRect, v.cols, 0, zone, v.lanes, 'warn', za)
+  }
+}
+
+/** Couloir mis en alerte à l'arrivée du Boss (bande pulsée + double chevron « au bord droit, lisible sans couleur). */
+function drawBossSpawnFloor(canvas: SkCanvas, v: BoardView, now: number, k: number): void {
+  const prog = bossSpawnProgress(now)
+  if (prog < 0) return
+  const lane = bossSpawn.lane
+  if (lane < 0 || lane >= v.lanes) return
+  const p = getPaints()
+  const sh = getShapes()
+  const fade = 1 - prog
+  const pulse = 0.45 + 0.55 * Math.abs(Math.sin(prog * Math.PI * 3))
+  const alpha = fade * pulse
+  fillShape(canvas, sh.unitRect, 0, lane + 0.03, v.span, 0.94, 'boss', 0.24 * alpha)
+  p.line.setStrokeWidth(2.2 * k)
+  setPaint(p.line, 'boss', 0.85 * alpha)
+  canvas.drawLine(0, lane + 0.03, v.span, lane + 0.03, p.line)
+  canvas.drawLine(0, lane + 0.97, v.span, lane + 0.97, p.line)
+  // double chevron pointé vers la base sur le bord d'apparition
+  const zone = Math.max(v.span - v.cols, 0.3)
+  const h = 0.24
+  p.line.setStrokeWidth(3.2 * k)
+  setPaint(p.line, 'hitFlash', 0.9 * alpha)
+  for (let i = 0; i < 2; i++) {
+    const cx = v.cols + zone * (0.25 + i * 0.32)
+    canvas.drawLine(cx + h * 0.75, lane + 0.5 - h, cx, lane + 0.5, p.line)
+    canvas.drawLine(cx, lane + 0.5, cx + h * 0.75, lane + 0.5 + h, p.line)
+  }
 }
 
 /**
@@ -899,9 +964,63 @@ function drawBossKillFx(canvas: SkCanvas, v: BoardView, now: number, hi: boolean
   }
 }
 
+/** Faisceau warp vertical et ondes de portail à l'arrivée du Boss (visuel seul, 60 fps sans allocation). */
+function drawBossSpawnFx(canvas: SkCanvas, v: BoardView, now: number, hi: boolean): void {
+  const prog = bossSpawnProgress(now)
+  if (prog < 0) return
+  const p = getPaints()
+  const sh = getShapes()
+  projectPoint(v, bossSpawn.x, bossSpawn.lane + 0.5, P)
+  const cs = P.s
+  const liftY = P.y - 0.45 * cs
+
+  // faisceau de téléportation vertical qui se resserre et s'efface
+  if (prog < 0.72) {
+    const bt = prog / 0.72
+    const beamAlpha = (1 - bt) * (1 - bt)
+    const beamW = cs * (0.72 - 0.46 * bt)
+    fillShape(canvas, sh.unitRect, P.x - beamW / 2, 0, beamW, P.y, 'boss', 0.32 * beamAlpha)
+    if (hi) {
+      const coreW = beamW * 0.34
+      fillShape(canvas, sh.unitRect, P.x - coreW / 2, 0, coreW, P.y, 'hitFlash', 0.48 * beamAlpha)
+    }
+  }
+
+  // ondes de portail échelonnées au sol et à altitude de la soucoupe
+  for (let i = 0; i < F.bossSpawnWaveCount; i++) {
+    const wp = bossSpawnWaveProgress(now, i)
+    if (wp < 0) continue
+    const eased = 1 - (1 - wp) * (1 - wp)
+    const radius = cs * F.bossSpawnWaveMaxRadius * (0.28 + 0.72 * eased) * (0.85 + i * 0.25)
+    const cy = i === 1 ? liftY : P.y - V.standLift * cs
+    const squash = i === 1 ? 0.56 : 0.48
+    const color = i === 0 ? 'hitFlash' : 'boss'
+    const alpha = (1 - wp) * 0.9
+    canvas.save()
+    canvas.translate(P.x, cy)
+    canvas.scale(radius, radius * squash)
+    p.stroke.setStrokeWidth((G.strokeWidth * 2.1) / radius)
+    canvas.drawPath(sh.ring, setPaint(p.stroke, color, alpha))
+    canvas.restore()
+  }
+}
+
+/** Bordure d'alerte arcade sur le pourtour de l'écran à l'arrivée du Boss (compatible daltonien). */
+function drawBossSpawnAlert(canvas: SkCanvas, v: BoardView, now: number): void {
+  const a = bossSpawnBorderAlpha(now)
+  if (a <= 0.005) return
+  const sh = getShapes()
+  const b = F.bossSpawnBorderPx
+  fillShape(canvas, sh.unitRect, 0, 0, v.width, b, 'boss', a)
+  fillShape(canvas, sh.unitRect, 0, v.height - b, v.width, b, 'boss', a)
+  fillShape(canvas, sh.unitRect, 0, b, b, Math.max(0, v.height - b * 2), 'boss', a * 0.85)
+  fillShape(canvas, sh.unitRect, v.width - b, b, b, Math.max(0, v.height - b * 2), 'boss', a * 0.85)
+}
+
 function drawFx(canvas: SkCanvas, s: GameState, v: BoardView, now: number, hi: boolean): void {
   const p = getPaints()
   const sh = getShapes()
+  drawBossSpawnFx(canvas, v, now, hi)
   drawBossKillFx(canvas, v, now, hi)
   // ondes de choc à plat sur le sol (ellipses en perspective)
   for (const f of rings) {

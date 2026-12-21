@@ -386,6 +386,18 @@ export const sizes = {
       bossKillRays: 10,
       bossKillRayRadius: 1.45,
       bossKillBarMs: 560,
+      // transition de vague (balayage néon sur la grille) & arrivée du Boss (couloir, faisceau warp, portail & bordure d'alerte)
+      wavePulseMs: 820,
+      wavePulseBandCells: 1.35, // largeur de la bande lumineuse qui balaie la grille de droite à gauche
+      wavePulseAlpha: 0.28,
+      bossSpawnMs: 1150,
+      bossSpawnWaveCount: 2,
+      bossSpawnWaveStepMs: 190,
+      bossSpawnWaveDurationMs: 650,
+      bossSpawnWaveMaxRadius: 1.55,
+      bossSpawnParticles: 18,
+      bossSpawnBorderAlpha: 0.24,
+      bossSpawnBorderPx: 7,
     },
     /** Durée max d'une frame pour le pas de simulation (après une mise en arrière-plan). */
     maxFrameMs: 250,
