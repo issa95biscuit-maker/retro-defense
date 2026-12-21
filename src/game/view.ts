@@ -532,3 +532,87 @@ export function formatBestScore(score: number | null | undefined): string {
   if (typeof score !== 'number' || !Number.isFinite(score) || score < 0) return 'n/d'
   return `${Math.floor(score)} pts`
 }
+
+
+// ---------------------------------------------------------------- bandeau de vague & toasts (affichage seul)
+
+/** Clé de couleur (thème) d'un type d'alien moteur, pour le bandeau de vague. */
+export type BannerColorKey = 'fast' | 'tank' | 'flyer' | 'boss' | 'warn'
+
+export interface WaveBannerMeta {
+  /** « VAGUE 3/5 » ou « ALERTE BOSS ». */
+  badge: string
+  /** Nom FR du type d'alien dominant (« Rapide », « Tank », « Volant », « Boss ») ou « n/d ». */
+  alienName: string
+  /** Forme géométrique qui double la couleur (daltoniens). */
+  shape: '●' | '■' | '▲' | '◆' | '·'
+  colorKey: BannerColorKey
+  /** Indice tactique court (une ligne en paysage). */
+  tip: string
+  /** « JUP ▼ -3.69 % » ou « n/d » (jamais 0 inventé). */
+  market: string
+  down: boolean | null
+}
+
+const BANNER_ALIEN: Record<'fast' | 'tank' | 'flyer' | 'boss', { name: string; shape: WaveBannerMeta['shape']; tip: string }> = {
+  fast: { name: 'Rapide', shape: '●', tip: 'Ils foncent : pose des lasers tôt sur les lignes' },
+  tank: { name: 'Tank', shape: '■', tip: 'Très résistants : bouclier devant, lasers derrière' },
+  flyer: { name: 'Volant', shape: '▲', tip: 'Ils survolent : vise-les vite, garde de l’énergie' },
+  boss: { name: 'Boss', shape: '◆', tip: 'Concentre tes lasers et tiens la ligne' },
+}
+
+/** Type d'alien le plus nombreux d'une vague (égalité : premier rencontré) ; null si vague vide/absente. */
+export function dominantWaveAlien(
+  aliens: readonly { type: string; count: number }[] | null | undefined,
+): 'fast' | 'tank' | 'flyer' | null {
+  if (!aliens || aliens.length === 0) return null
+  const totals = new Map<string, number>()
+  let best: string | null = null
+  let bestN = 0
+  for (const a of aliens) {
+    if (a.type !== 'fast' && a.type !== 'tank' && a.type !== 'flyer') continue
+    const n = (totals.get(a.type) ?? 0) + (Number.isFinite(a.count) ? Math.max(0, a.count) : 0)
+    totals.set(a.type, n)
+    if (n > bestN) {
+      bestN = n
+      best = a.type
+    }
+  }
+  return best as 'fast' | 'tank' | 'flyer' | null
+}
+
+/** Métadonnées du bandeau de vague (badge, pastille alien, indice, marché). Affichage seul. */
+export function waveBannerMeta(input: {
+  wave: number
+  totalWaves: number
+  alien: 'fast' | 'tank' | 'flyer' | null
+  boss?: boolean
+  label: TokenLabel | null | undefined
+}): WaveBannerMeta {
+  const key = input.boss ? 'boss' : input.alien
+  const a = key ? BANNER_ALIEN[key] : null
+  return {
+    badge: input.boss ? 'ALERTE BOSS' : 'VAGUE ' + input.wave + '/' + input.totalWaves,
+    alienName: a ? a.name : 'n/d',
+    shape: a ? a.shape : '·',
+    colorKey: key ?? 'warn',
+    tip: a ? a.tip : 'Renforce chaque ligne menacée',
+    market: input.label ? tokenText(input.label) : 'n/d',
+    down: input.label ? input.label.down : null,
+  }
+}
+
+export type ToastTone = 'info' | 'success' | 'deny'
+
+export interface ToastStyle {
+  icon: string
+  /** Clé de thème (passer par themeColor pour le mode daltonien). */
+  colorKey: 'accent' | 'up' | 'danger'
+}
+
+/** Pictogramme + couleur d'un toast : l'icône double la couleur (daltoniens). */
+export function toastStyle(tone: ToastTone): ToastStyle {
+  if (tone === 'success') return { icon: '✔', colorKey: 'up' }
+  if (tone === 'deny') return { icon: '✖', colorKey: 'danger' }
+  return { icon: '●', colorKey: 'accent' }
+}
