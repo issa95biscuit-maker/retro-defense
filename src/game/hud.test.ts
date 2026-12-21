@@ -20,7 +20,9 @@ import {
   waveTitle,
   type Hud,
   paletteItemState,
+  endOverlayInfo,
   energyBarInfo,
+  resultWaveRatio,
 } from './hud'
 import { GAME_CONFIG } from './config'
 import type { GameState } from './types'
@@ -280,5 +282,43 @@ describe('paletteItemState / energyBarInfo', () => {
     const nan = energyBarInfo(Number.NaN)
     expect(nan.low).toBe(true)
     expect(nan.progressToNext).toBe(0)
+  })
+})
+
+describe('endOverlayInfo / resultWaveRatio', () => {
+  it('retourne null pendant la partie et les infos arcade en victoire ou défaite', () => {
+    expect(
+      endOverlayInfo({ status: 'playing', wave: 2, totalWaves: 5, score: 120, kills: 8 }),
+    ).toBeNull()
+
+    expect(
+      endOverlayInfo({ status: 'victory', wave: 5, totalWaves: 5, score: 940, kills: 42 }),
+    ).toEqual({
+      title: 'VICTOIRE !',
+      badge: '★ VICTOIRE',
+      subtitle: 'Toutes les vagues repoussées',
+      meta: 'Vagues 5/5 · 940 PTS · 42 élim.',
+      tone: 'accent',
+      accessibilityLabel: 'VICTOIRE ! Toutes les vagues repoussées. Vagues 5/5 · 940 PTS · 42 élim.',
+    })
+
+    expect(
+      endOverlayInfo({ status: 'defeat', wave: 3, totalWaves: 5, score: 310, kills: 19 }),
+    ).toEqual({
+      title: 'PERCÉ !',
+      badge: '✕ DÉFAITE',
+      subtitle: 'Un alien a percé la base',
+      meta: 'Vagues 3/5 · 310 PTS · 19 élim.',
+      tone: 'danger',
+      accessibilityLabel: 'PERCÉ ! Un alien a percé la base. Vagues 3/5 · 310 PTS · 19 élim.',
+    })
+  })
+
+  it('calcule resultWaveRatio borné entre 0 et 1 même sur entrées invalides', () => {
+    expect(resultWaveRatio(0, 5)).toBe(0)
+    expect(resultWaveRatio(3, 6)).toBe(0.5)
+    expect(resultWaveRatio(7, 5)).toBe(1)
+    expect(resultWaveRatio(2, 0)).toBe(0)
+    expect(resultWaveRatio(Number.NaN, 5)).toBe(0)
   })
 })

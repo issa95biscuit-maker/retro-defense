@@ -10,6 +10,7 @@ import { Screen } from '@/components/screen'
 import { ScoreSubmit } from '@/components/score-submit'
 import { getDailyLevel } from '@/src/api/session'
 import { markTrainingDone, recordBest, type BestUpdate } from '@/src/best'
+import { resultWaveRatio } from '@/src/game/hud'
 import { breakdownRatio, buildShareText, recordSummary, resultRank, scoreBreakdown } from '@/src/game/view'
 import { getSettings, subscribeSettings } from '@/src/settings'
 import { colors, fonts, scaledFont, sizes, space, themeColor, type TextSize } from '@/src/theme'
@@ -84,6 +85,8 @@ export default function ResultsScreen() {
   const titleColor = themeColor(titleTone, colorblind)
   const rankColor = themeColor(rank.tone, colorblind)
   const recordColor = themeColor('magenta', colorblind)
+  const warnColor = themeColor('warn', colorblind)
+  const wavePct = Math.round(resultWaveRatio(waves, totalWaves) * 100)
 
   const breakdownRows = useMemo(
     () => [
@@ -126,52 +129,74 @@ export default function ResultsScreen() {
               {victory ? 'VICTOIRE !' : 'DÉFAITE'}
             </PixelTitle>
           </Animated.View>
-          <View style={styles.metaRow}>
-            <Text style={[styles.dim, smFont]}>
-              {mode === 'daily' ? `Niveau du jour ${date ?? 'n/d'} (UTC)` : 'Entraînement'} · vagues {waves}/
-              {totalWaves}
-            </Text>
+
+          <View style={styles.metaBlock}>
+            <View style={styles.metaRow}>
+              <View style={[styles.modePill, { borderColor: titleColor }]}>
+                <Text style={[styles.modePillText, { color: titleColor }]}>
+                  {victory ? '★' : '✕'} {mode === 'daily' ? `JOUR ${date ?? 'n/d'} (UTC)` : 'ENTRAÎNEMENT'}
+                </Text>
+              </View>
+              <View style={styles.wavePill}>
+                <Text style={[styles.wavePillText, smFont]}>
+                  Vagues {waves}/{totalWaves}
+                </Text>
+              </View>
+            </View>
+            <View style={styles.waveTrack}>
+              <View style={[styles.waveFill, { width: `${wavePct}%`, backgroundColor: titleColor }]} />
+            </View>
           </View>
-          <Animated.View
-            entering={
-              animate
-                ? ZoomIn.delay(sizes.results.rankDelayMs).duration(sizes.results.rankAnimMs)
-                : undefined
-            }
-            style={[styles.rankBadge, { borderColor: rankColor }]}
-            accessible
-            accessibilityLabel={`Rang ${rank.grade}, ${rank.label}`}
-          >
-            <Text style={[styles.rankText, { color: rankColor }]}>
-              {rank.symbol} RANG {rank.grade} · {rank.label}
+
+          <View style={[styles.scoreCard, { borderLeftColor: titleColor }]}>
+            <View style={styles.scoreTop}>
+              <Text style={styles.scoreLabel}>SCORE FINAL</Text>
+              <Animated.View
+                entering={
+                  animate
+                    ? ZoomIn.delay(sizes.results.rankDelayMs).duration(sizes.results.rankAnimMs)
+                    : undefined
+                }
+                style={[styles.rankBadge, { borderColor: rankColor }]}
+                accessible
+                accessibilityLabel={`Rang ${rank.grade}, ${rank.label}`}
+              >
+                <Text style={[styles.rankText, { color: rankColor }]}>
+                  {rank.symbol} RANG {rank.grade} · {rank.label}
+                </Text>
+                <Text style={[styles.rankStars, { color: rankColor }]}>{rank.stars}</Text>
+              </Animated.View>
+            </View>
+            <Text style={styles.total} accessibilityLabel={`Score ${b.total} points`} accessibilityLiveRegion="polite">
+              {shown}
+              <Text style={styles.unit}> PTS</Text>
             </Text>
-            <Text style={[styles.rankStars, { color: rankColor }]}>{rank.stars}</Text>
-          </Animated.View>
+            {rec?.kind === 'new' ? (
+              <Animated.View
+                entering={
+                  animate
+                    ? ZoomIn.delay(sizes.results.recordDelayMs).duration(sizes.results.recordAnimMs)
+                    : undefined
+                }
+                style={[styles.recordBadge, { borderColor: recordColor }]}
+              >
+                <Text style={[styles.record, { color: recordColor }]} accessibilityRole="alert">
+                  {rec.text}
+                </Text>
+              </Animated.View>
+            ) : rec?.kind === 'best' ? (
+              <Text style={[styles.dim, smFont]}>{rec.text}</Text>
+            ) : null}
+          </View>
+
           {tip ? (
-            <Text style={[styles.tip, mdFont]} accessibilityRole="text">
-              💡 {tip}
-            </Text>
-          ) : null}
-          <Text style={styles.total} accessibilityLabel={`Score ${b.total} points`} accessibilityLiveRegion="polite">
-            {shown}
-            <Text style={styles.unit}> PTS</Text>
-          </Text>
-          {rec?.kind === 'new' ? (
-            <Animated.View
-              entering={
-                animate
-                  ? ZoomIn.delay(sizes.results.recordDelayMs).duration(sizes.results.recordAnimMs)
-                  : undefined
-              }
-              style={[styles.recordBadge, { borderColor: recordColor }]}
-            >
-              <Text style={[styles.record, { color: recordColor }]} accessibilityRole="alert">
-                {rec.text}
+            <View style={[styles.tipCard, { borderLeftColor: warnColor }]}>
+              <Text style={[styles.tip, mdFont]} accessibilityRole="text">
+                💡 {tip}
               </Text>
-            </Animated.View>
-          ) : rec?.kind === 'best' ? (
-            <Text style={[styles.dim, smFont]}>{rec.text}</Text>
+            </View>
           ) : null}
+
           <NeonButton
             title="REJOUER"
             pulse
@@ -238,7 +263,10 @@ function Line({
   const body = (
     <View style={styles.lineWrap} accessible accessibilityLabel={label + ' ' + value}>
       <View style={styles.line}>
-        <Text style={[styles.txt, mdFont, strong && styles.strong]}>{label}</Text>
+        <View style={styles.lineLabelRow}>
+          {barColor ? <View style={[styles.swatch, { backgroundColor: barColor }]} /> : null}
+          <Text style={[styles.txt, mdFont, strong && styles.strong]}>{label}</Text>
+        </View>
         <Text style={[styles.txt, mdFont, strong && styles.strong]}>{value}</Text>
       </View>
       {barColor ? (
@@ -259,7 +287,54 @@ function Line({
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: space.xl },
   col: { flex: 1, gap: space.md },
+  metaBlock: { gap: space.xs },
   metaRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.sm },
+  modePill: {
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: space.sm,
+    paddingVertical: 3,
+    backgroundColor: colors.panel,
+  },
+  modePillText: { fontFamily: fonts.pixel, fontSize: sizes.pixel.xs, letterSpacing: 1 },
+  wavePill: {
+    borderWidth: 1,
+    borderColor: colors.panelBorder,
+    borderRadius: 999,
+    paddingHorizontal: space.sm,
+    paddingVertical: 2,
+    backgroundColor: colors.panel,
+  },
+  wavePillText: { color: colors.textDim, fontWeight: '700' },
+  waveTrack: {
+    height: 3,
+    borderRadius: 3,
+    backgroundColor: colors.panelBorder,
+    overflow: 'hidden',
+  },
+  waveFill: { height: 3, borderRadius: 3 },
+  scoreCard: {
+    backgroundColor: colors.panel,
+    borderWidth: sizes.border,
+    borderColor: colors.panelBorder,
+    borderLeftWidth: sizes.border * 2,
+    borderRadius: sizes.radius,
+    padding: space.md,
+    gap: space.sm,
+  },
+  scoreTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: space.sm,
+  },
+  scoreLabel: {
+    color: colors.textDim,
+    fontFamily: fonts.pixel,
+    fontSize: sizes.pixel.xs,
+    letterSpacing: 1,
+  },
   flex: { flex: 1 },
   btnRow: { flexDirection: 'row', gap: space.sm },
   rankBadge: {
@@ -267,14 +342,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.sm,
-    paddingHorizontal: space.md,
+    paddingHorizontal: space.sm,
     paddingVertical: space.xs,
     borderWidth: sizes.border,
     borderRadius: sizes.radius,
-    backgroundColor: colors.panel,
+    backgroundColor: colors.bg,
   },
-  rankText: { fontFamily: fonts.pixel, fontSize: sizes.pixel.sm, letterSpacing: 1 },
-  rankStars: { fontSize: sizes.font.md, fontWeight: '800', letterSpacing: 1 },
+  rankText: { fontFamily: fonts.pixel, fontSize: sizes.pixel.xs, letterSpacing: 1 },
+  rankStars: { fontSize: sizes.font.sm, fontWeight: '800', letterSpacing: 1 },
   total: {
     color: colors.gold,
     fontFamily: fonts.pixel,
@@ -290,15 +365,26 @@ const styles = StyleSheet.create({
     paddingVertical: space.xs,
     borderWidth: sizes.border,
     borderRadius: sizes.radius,
-    backgroundColor: colors.panel,
+    backgroundColor: colors.bg,
   },
   record: { color: colors.magenta, fontFamily: fonts.pixel, fontSize: sizes.pixel.sm },
+  tipCard: {
+    backgroundColor: colors.selectedBg,
+    borderWidth: 1,
+    borderColor: colors.panelBorder,
+    borderLeftWidth: 3,
+    borderRadius: sizes.radius,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+  },
   txt: { color: colors.text, fontSize: sizes.font.md },
   strong: { fontWeight: '800', color: colors.gold },
   dim: { color: colors.textDim, fontSize: sizes.font.sm },
   tip: { color: colors.text, fontSize: sizes.font.md, fontWeight: '700' },
   lineWrap: { gap: space.xs },
-  line: { flexDirection: 'row', justifyContent: 'space-between' },
+  line: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  lineLabelRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, flexShrink: 1 },
+  swatch: { width: 8, height: 8, borderRadius: 2 },
   barTrack: {
     height: sizes.results.barHeight,
     borderRadius: sizes.results.barHeight,

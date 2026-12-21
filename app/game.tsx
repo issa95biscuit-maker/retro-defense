@@ -16,6 +16,7 @@ import { CoinGeckoAttribution } from '@/components/legal'
 import { GameTopBar } from '@/components/game-top-bar'
 import { NeonButton } from '@/components/neon-button'
 import { EnergyCard, PaletteItem } from '@/components/palette-item'
+import { EndOverlay } from '@/components/end-overlay'
 import { PauseOverlay } from '@/components/pause-overlay'
 import { StateView } from '@/components/state-view'
 import { WaveBanner, type BannerData } from '@/components/wave-banner'
@@ -731,13 +732,7 @@ function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void })
               </View>
             </View>
           ) : null}
-          {hud.status !== 'playing' ? (
-            <View pointerEvents="none" style={styles.overlay}>
-              <Text style={[styles.bigText, { color: hud.status === 'victory' ? colors.accent : themeColor('danger', getSettings().colorblind) }]}>
-                {hud.status === 'victory' ? 'VICTOIRE !' : 'PERCÉ !'}
-              </Text>
-            </View>
-          ) : null}
+          {hud.status !== 'playing' ? <EndOverlay hud={hud} /> : null}
         </Pressable>
       </View>
 
@@ -800,18 +795,4 @@ const styles = StyleSheet.create({
   toastText: { color: colors.text, fontSize: sizes.font.sm, fontWeight: '600', flexShrink: 1 },
   hintBadge: { borderRadius: sizes.radius / 2, paddingHorizontal: space.sm, paddingVertical: 2 },
   hintBadgeText: { fontFamily: fonts.pixel, fontSize: sizes.pixel.sm, color: colors.buttonText, letterSpacing: 1 },
-  overlay: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: colors.overlay,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: sizes.pad,
-  },
-  bigText: {
-    color: colors.text,
-    fontFamily: fonts.pixel,
-    fontSize: sizes.pixel.xl,
-    letterSpacing: 2,
-    textAlign: 'center',
-  },
 })

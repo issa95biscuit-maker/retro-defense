@@ -312,3 +312,39 @@ export function energyBarInfo(energy: number, cfg: GameConfig = GAME_CONFIG): En
     progressToNext: low ? energyProgress(cur, minCost) : 1,
   }
 }
+
+export interface EndOverlayInfo {
+  title: 'VICTOIRE !' | 'PERCÉ !'
+  badge: '★ VICTOIRE' | '✕ DÉFAITE'
+  subtitle: string
+  meta: string
+  tone: 'accent' | 'danger'
+  accessibilityLabel: string
+}
+
+/** Carte de transition affichée sur la grille juste avant l'écran de résultats (null en cours de partie). Affichage seul. */
+export function endOverlayInfo(
+  h: Pick<Hud, 'status' | 'wave' | 'totalWaves' | 'score' | 'kills'>,
+): EndOverlayInfo | null {
+  if (h.status === 'playing') return null
+  const victory = h.status === 'victory'
+  const title = victory ? 'VICTOIRE !' : 'PERCÉ !'
+  const badge = victory ? '★ VICTOIRE' : '✕ DÉFAITE'
+  const subtitle = victory ? 'Toutes les vagues repoussées' : 'Un alien a percé la base'
+  const meta = `Vagues ${h.wave}/${h.totalWaves} · ${h.score} PTS · ${h.kills} élim.`
+  return {
+    title,
+    badge,
+    subtitle,
+    meta,
+    tone: victory ? 'accent' : 'danger',
+    accessibilityLabel: `${title} ${subtitle}. ${meta}`,
+  }
+}
+
+/** Fraction 0..1 des vagues atteintes sur l'écran de résultats (affichage seul). */
+export function resultWaveRatio(waves: number, totalWaves: number): number {
+  if (!Number.isFinite(totalWaves) || totalWaves <= 0) return 0
+  if (!Number.isFinite(waves) || waves <= 0) return 0
+  return Math.min(1, waves / totalWaves)
+}
