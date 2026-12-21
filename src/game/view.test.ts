@@ -31,6 +31,10 @@ import {
   tokenLabel,
   waveCountLabel,
   alienNameFr,
+  alienShapeSymbol,
+  dailyThreatBadge,
+  formatBestScore,
+  robotBuffView,
 } from './view'
 import { QUIET, EMPTY_LEVEL } from './test-helpers'
 
@@ -529,5 +533,65 @@ describe('leaderboardMySummary & leaderboardScoreRatio', () => {
     expect(leaderboardScoreRatio(2400, 2400)).toBe(1)
     expect(leaderboardScoreRatio(0, 2400)).toBe(0)
     expect(leaderboardScoreRatio(100, 0)).toBe(0)
+  })
+})
+
+describe('dailyThreatBadge, alienShapeSymbol, robotBuffView & formatBestScore (accueil, visuel seul)', () => {
+  it('dailyThreatBadge reflète marché baissier, boss, vagues intenses ou standard', () => {
+    expect(dailyThreatBadge({ ...daily, bearMarket: true, boss: { token: tok('BONK', -25), hp: 900 } })).toMatchObject({
+      symbol: '▲',
+      tone: 'danger',
+    })
+    expect(dailyThreatBadge({ ...daily, bearMarket: true, boss: null })).toMatchObject({
+      symbol: '▲',
+      label: 'MARCHÉ BAISSIER',
+      tone: 'danger',
+    })
+    expect(dailyThreatBadge({ ...daily, bearMarket: false, boss: { token: tok('BONK', -25), hp: 900 } })).toMatchObject({
+      symbol: '◆',
+      tone: 'boss',
+    })
+    expect(dailyThreatBadge({ ...daily, bearMarket: false, boss: null, waves: [] })).toMatchObject({
+      symbol: '●',
+      tone: 'up',
+    })
+  })
+
+  it('alienShapeSymbol distingue chaque type d’alien sans couleur', () => {
+    expect(alienShapeSymbol('rapide')).toBe('●')
+    expect(alienShapeSymbol('tank')).toBe('■')
+    expect(alienShapeSymbol('volant')).toBe('▲')
+    expect(alienShapeSymbol(undefined)).toBe('·')
+  })
+
+  it('robotBuffView traduit les robots en français et affiche n/d si donnée absente', () => {
+    const gen = robotBuffView({ robot: 'generateur', token: tok('RAY', 12.345), bonusPct: 12.3 })
+    expect(gen).toEqual({
+      robotType: 'generator',
+      name: 'Générateur',
+      bonusText: '+12 %',
+      tokenLine: 'RAY ▲ +12.35 %',
+      down: false,
+    })
+    const missing = robotBuffView({
+      robot: 'bouclier',
+      token: { ...tok('', null), symbol: '' },
+      bonusPct: Number.NaN,
+    })
+    expect(missing).toEqual({
+      robotType: 'shield',
+      name: 'Bouclier',
+      bonusText: 'n/d',
+      tokenLine: 'n/d',
+      down: null,
+    })
+  })
+
+  it('formatBestScore affiche n/d si absent, jamais 0 inventé', () => {
+    expect(formatBestScore(null)).toBe('n/d')
+    expect(formatBestScore(undefined)).toBe('n/d')
+    expect(formatBestScore(Number.NaN)).toBe('n/d')
+    expect(formatBestScore(-10)).toBe('n/d')
+    expect(formatBestScore(1450.9)).toBe('1450 pts')
   })
 })

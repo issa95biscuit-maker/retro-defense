@@ -22,6 +22,15 @@ export function parseBest(raw: string | null): BestScores {
   }
 }
 
+/** Lit les meilleurs scores locaux. Ne lève jamais : sans stockage, renvoie NO_BEST. */
+export async function loadBest(): Promise<BestScores> {
+  try {
+    return parseBest(await AsyncStorage.getItem(KEY))
+  } catch {
+    return { ...NO_BEST }
+  }
+}
+
 /** Nouveau record si le score dépasse strictement l'ancien (ou s'il n'y en avait pas et que le score est > 0). */
 export function isNewBest(previous: number | null, score: number): boolean {
   if (!Number.isFinite(score) || score <= 0) return false

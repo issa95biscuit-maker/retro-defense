@@ -1,6 +1,6 @@
 import { GAME_CONFIG } from './config'
 import { fmtPct } from './format'
-import type { DailyLevel, TokenInfo } from './level-types'
+import type { AlienType, DailyLevel, RobotBuff, RobotId, TokenInfo } from './level-types'
 import type { Alien, GameConfig, GameState, Robot, RobotType } from './types'
 
 /**
@@ -456,4 +456,79 @@ export function leaderboardMySummary(
 /** Part du score d'un joueur par rapport au meilleur score du jour (entre 0 et 1), pour la barre visuelle. */
 export function leaderboardScoreRatio(score: number, topScore: number): number {
   return breakdownRatio(score, topScore)
+}
+
+export interface DailyThreatBadge {
+  /** Symbole géométrique lisible sans couleur (accessibilité / mode daltonien). */
+  symbol: '▲' | '◆' | '●'
+  label: string
+  tone: 'danger' | 'boss' | 'warn' | 'up'
+}
+
+/**
+ * Bandeau visuel d'intensité du niveau du jour sur l'accueil.
+ * Purement visuel : ne modifie ni les vagues ni le score.
+ */
+export function dailyThreatBadge(level: DailyLevel): DailyThreatBadge {
+  if (level.bearMarket && level.boss) {
+    return { symbol: '▲', label: 'ALERTE MAX · BAISSIER + BOSS', tone: 'danger' }
+  }
+  if (level.bearMarket) {
+    return { symbol: '▲', label: 'MARCHÉ BAISSIER', tone: 'danger' }
+  }
+  if (level.boss) {
+    return { symbol: '◆', label: 'BOSS RUG MOTHERSHIP', tone: 'boss' }
+  }
+  if ((level.waves ?? []).length >= 5) {
+    return { symbol: '◆', label: 'VAGUES INTENSES', tone: 'warn' }
+  }
+  return { symbol: '●', label: 'MARCHÉ STANDARD', tone: 'up' }
+}
+
+/** Symbole géométrique d'un type d'alien pour doubler la couleur sur les cartes de vague. */
+export function alienShapeSymbol(type: AlienType | string | null | undefined): '●' | '■' | '▲' | '·' {
+  if (type === 'rapide') return '●'
+  if (type === 'tank') return '■'
+  if (type === 'volant') return '▲'
+  return '·'
+}
+
+const ROBOT_ID_TO_TYPE: Record<RobotId, RobotType> = {
+  generateur: 'generator',
+  laser: 'laser',
+  bouclier: 'shield',
+}
+
+export interface RobotBuffView {
+  robotType: RobotType
+  name: string
+  /** Ex. « +18 % » ou « n/d » si absent. */
+  bonusText: string
+  /** Ex. « RAY ▲ +12.35 % » ou « n/d ». */
+  tokenLine: string
+  down: boolean | null
+}
+
+/** Présentation lisible d'un bonus robot du niveau du jour (accueil). Purement visuel. */
+export function robotBuffView(buff: RobotBuff): RobotBuffView {
+  const robotType: RobotType = ROBOT_ID_TO_TYPE[buff.robot] ?? 'laser'
+  const name = ROBOT_NAMES[robotType]
+  const bonusText =
+    typeof buff.bonusPct === 'number' && Number.isFinite(buff.bonusPct) && buff.bonusPct > 0
+      ? `+${Math.round(buff.bonusPct)} %`
+      : 'n/d'
+  const lbl = tokenLabel(buff.token)
+  return {
+    robotType,
+    name,
+    bonusText,
+    tokenLine: lbl && !(lbl.symbol === 'n/d' && lbl.pct === 'n/d') ? tokenText(lbl) : 'n/d',
+    down: lbl ? lbl.down : null,
+  }
+}
+
+/** Formate un meilleur score local pour l'accueil (« n/d » si absent, jamais 0 inventé). */
+export function formatBestScore(score: number | null | undefined): string {
+  if (typeof score !== 'number' || !Number.isFinite(score) || score < 0) return 'n/d'
+  return `${Math.floor(score)} pts`
 }
