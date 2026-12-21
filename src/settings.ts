@@ -22,6 +22,12 @@ export interface Settings {
   textSize: TextSize
 }
 
+export interface SettingsPill {
+  id: 'audio' | 'quality' | 'colorblind' | 'textSize'
+  label: string
+  tone: 'up' | 'warn' | 'gold' | 'dim'
+}
+
 const KEY = 'rd:settings:v1'
 export const DEFAULT_SETTINGS: Settings = {
   haptics: true,
@@ -43,6 +49,31 @@ export function subscribeSettings(fn: (s: Settings) => void): () => void {
   return () => {
     listeners.delete(fn)
   }
+}
+
+/** Vrai si tous les réglages correspondent aux valeurs par défaut (affichage seul). */
+export function isDefaultSettings(s: Settings): boolean {
+  return (
+    s.haptics === DEFAULT_SETTINGS.haptics &&
+    s.quality === DEFAULT_SETTINGS.quality &&
+    s.sound === DEFAULT_SETTINGS.sound &&
+    s.music === DEFAULT_SETTINGS.music &&
+    s.colorblind === DEFAULT_SETTINGS.colorblind &&
+    s.textSize === DEFAULT_SETTINGS.textSize
+  )
+}
+
+/** Pastilles de résumé affichées en tête de l'écran Réglages (affichage seul). */
+export function settingsSummaryPills(s: Settings): SettingsPill[] {
+  const audioLabel =
+    s.sound && s.music ? '♪ AUDIO ON' : s.sound ? '♪ EFFETS' : s.music ? '♫ MUSIQUE' : '♪ MUET'
+  const pills: SettingsPill[] = [
+    { id: 'audio', label: audioLabel, tone: s.sound || s.music ? 'up' : 'dim' },
+    { id: 'quality', label: s.quality === 'high' ? '◆ HD' : '◇ ÉCO', tone: s.quality === 'high' ? 'up' : 'warn' },
+  ]
+  if (s.colorblind) pills.push({ id: 'colorblind', label: '◐ DALTONIEN', tone: 'up' })
+  if (s.textSize === 'large') pills.push({ id: 'textSize', label: 'Aa+ GRANDE', tone: 'gold' })
+  return pills
 }
 
 /** Lecture tolérante : chaque champ invalide reprend sa valeur par défaut. */
