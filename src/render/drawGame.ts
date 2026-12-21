@@ -13,6 +13,11 @@ import {
   bossBarFlash,
   bossBarPctText,
   bossHud,
+  bossKill,
+  bossKillBarAlpha,
+  bossKillFlashAlpha,
+  bossKillProgress,
+  bossKillWaveProgress,
   cellDeny,
   cellDenyAlpha,
   cellPress,
@@ -168,8 +173,13 @@ export function drawGame(canvas: SkCanvas, s: GameState, v: BoardView, now: numb
   }
   if ((frameNo & 31) === 0) sweepTracked(frameNo)
 
-  drawFx(canvas, s, v, now)
+  drawFx(canvas, s, v, now, hi)
   canvas.restore()
+
+  const bossFlash = bossKillFlashAlpha(now)
+  if (bossFlash > 0) {
+    fillShape(canvas, getShapes().unitRect, 0, 0, v.width, v.height, 'hitFlash', bossFlash)
+  }
 
   drawBossBar(canvas, s, v, now, opts.bossLabel)
   drawCombo(canvas, v, now)
@@ -834,9 +844,65 @@ function drawAlien(
 }
 
 // ------------------------------------------------------------------ effets
-function drawFx(canvas: SkCanvas, s: GameState, v: BoardView, now: number): void {
+const BOSS_WAVE_COLORS = ['hitFlash', 'gold', 'boss'] as const
+
+function drawBossKillFx(canvas: SkCanvas, v: BoardView, now: number, hi: boolean): void {
+  const prog = bossKillProgress(now)
+  if (prog < 0) return
   const p = getPaints()
   const sh = getShapes()
+  projectPoint(v, bossKill.x, bossKill.y, P)
+  const cs = P.s
+  const liftY = P.y - 0.45 * cs
+
+  // 3 ondes de choc échelonnées (sol + altitude de la soucoupe)
+  for (let i = 0; i < F.bossKillWaveCount; i++) {
+    const wp = bossKillWaveProgress(now, i)
+    if (wp < 0) continue
+    const eased = 1 - (1 - wp) * (1 - wp)
+    const radius = cs * F.bossKillWaveMaxRadius * (0.35 + 0.65 * eased) * (0.85 + i * 0.22)
+    const cy = i === 1 ? liftY : P.y - V.standLift * cs
+    const squash = i === 1 ? 0.56 : 0.48
+    const color = BOSS_WAVE_COLORS[i % BOSS_WAVE_COLORS.length]
+    const alpha = (1 - wp) * (i === 0 ? 0.95 : 0.85)
+    canvas.save()
+    canvas.translate(P.x, cy)
+    canvas.scale(radius, radius * squash)
+    p.stroke.setStrokeWidth((G.strokeWidth * (i === 2 ? 2.6 : 2.1)) / radius)
+    canvas.drawPath(sh.ring, setPaint(p.stroke, color, alpha))
+    if (wp < 0.28) {
+      canvas.drawPath(sh.ring, setPaint(p.fill, 'hitFlash', (0.28 - wp) * 1.1))
+    }
+    canvas.restore()
+  }
+
+  // rayons d'explosion arcade émanant de la soucoupe (zéro allocation)
+  const rayCount = hi ? F.bossKillRays : Math.max(6, Math.floor(F.bossKillRays * 0.6))
+  const rayAlpha = (1 - prog) * (1 - prog)
+  if (rayAlpha > 0.02) {
+    const inner = cs * (0.18 + 0.55 * prog)
+    const outer = cs * (0.32 + F.bossKillRayRadius * Math.sqrt(prog))
+    p.stroke.setStrokeWidth(Math.max(1.5, G.strokeWidth * (1.6 - 0.8 * prog)))
+    for (let i = 0; i < rayCount; i++) {
+      const ang = (i / rayCount) * Math.PI * 2 + prog * 0.45
+      const cos = Math.cos(ang)
+      const sin = Math.sin(ang) * 0.62
+      const color = i % 2 === 0 ? 'gold' : 'hitFlash'
+      canvas.drawLine(
+        P.x + cos * inner,
+        liftY + sin * inner,
+        P.x + cos * outer,
+        liftY + sin * outer,
+        setPaint(p.stroke, color, rayAlpha * (i % 2 === 0 ? 0.9 : 0.7)),
+      )
+    }
+  }
+}
+
+function drawFx(canvas: SkCanvas, s: GameState, v: BoardView, now: number, hi: boolean): void {
+  const p = getPaints()
+  const sh = getShapes()
+  drawBossKillFx(canvas, v, now, hi)
   // ondes de choc à plat sur le sol (ellipses en perspective)
   for (const f of rings) {
     if (!f.active) continue
@@ -913,7 +979,34 @@ function drawBossBar(canvas: SkCanvas, s: GameState, v: BoardView, now: number, 
       break
     }
   }
-  if (!boss) return
+  if (!boss) {
+    const deadA = bossKillBarAlpha(now)
+    if (deadA <= 0) return
+    const p = getPaints()
+    const sh = getShapes()
+    const bw = Math.min(Math.max(v.width * F.bossBarWidthFrac, F.bossBarMinWidth), v.width * F.bossBarMaxFrac)
+    const left = (v.width - bw) / 2
+    const barH = F.bossBarHeight
+    const labelY = F.bossBarFont + 4
+    const barTop = labelY + 4
+    const f = getFont(F.bossBarFont)
+    if (f) {
+      const title = bossLabel ?? 'RUG MOTHERSHIP'
+      canvas.drawText(title, left + 1, labelY + 1, setPaint(p.fill, 'hpBack', 0.95 * deadA), f)
+      canvas.drawText(title, left, labelY, setPaint(p.fill, 'gold', deadA), f)
+      const pct = '0%'
+      const pw = textWidth(f, F.bossBarFont, pct)
+      const px = left + bw - pw
+      canvas.drawText(pct, px + 1, labelY + 1, setPaint(p.fill, 'hpBack', 0.95 * deadA), f)
+      canvas.drawText(pct, px, labelY, setPaint(p.fill, 'hitFlash', deadA), f)
+    }
+    fillShape(canvas, sh.unitRect, left - 2, barTop - 2, bw + 4, barH + 4, 'gold', deadA)
+    fillShape(canvas, sh.unitRect, left - 1, barTop - 1, bw + 2, barH + 2, 'hpBack', 0.94 * deadA)
+    if (deadA > 0.55) {
+      fillShape(canvas, sh.unitRect, left, barTop, bw, barH, 'hitFlash', (deadA - 0.55) * 1.6)
+    }
+    return
+  }
   updateBossBar(boss.id, boss.hp, boss.maxHp, now)
   const p = getPaints()
   const sh = getShapes()

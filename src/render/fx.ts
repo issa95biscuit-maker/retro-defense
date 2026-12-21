@@ -213,14 +213,20 @@ export function comboText(n: number): string {
 export function registerKill(now: number, x: number, lane: number, color: ColorKey, boss: boolean): void {
   const y = lane + 0.5
   spawnRing(x, y, now, boss ? 'boss' : 'explosion', boss)
-  spawnParticles(
-    x,
-    y,
-    boss ? F.bossParticles : F.killParticles,
-    boss ? 'boss' : color,
-    now,
-    boss ? F.particleSpeed * 1.5 : undefined,
-  )
+  if (boss) {
+    bossKill.active = true
+    bossKill.x = x
+    bossKill.y = y
+    bossKill.start = now
+    const mainCount = Math.round(F.bossParticles * 0.5)
+    const goldCount = Math.round(F.bossParticles * 0.3)
+    const coreCount = Math.max(1, F.bossParticles - mainCount - goldCount)
+    spawnParticles(x, y, mainCount, 'boss', now, F.particleSpeed * 1.45)
+    spawnParticles(x, y, goldCount, 'gold', now, F.particleSpeed * 1.85)
+    spawnParticles(x, y, coreCount, 'hitFlash', now, F.particleSpeed * 2.1)
+  } else {
+    spawnParticles(x, y, F.killParticles, color, now)
+  }
   spawnPopup(
     x,
     y - 0.25,
@@ -611,6 +617,46 @@ export function laserImpactPulse(now: number, targetId: number, heat: number): n
   return Math.min(1, 0.35 + 0.45 * wave + 0.25 * clampedHeat)
 }
 
+// ------------------------------------------------------------------ destruction du Boss (visuel seul)
+
+export const bossKill = { active: false, x: 0, y: 0, start: -1e9 }
+
+/** Avancement 0..1 de la séquence de destruction du Boss, ou -1 si terminée/inactive. */
+export function bossKillProgress(now: number): number {
+  if (!bossKill.active) return -1
+  const t = (now - bossKill.start) / F.bossKillMs
+  if (t < 0 || t >= 1) {
+    if (t >= 1) bossKill.active = false
+    return -1
+  }
+  return t
+}
+
+/** Avancement 0..1 de la i-ème onde de choc échelonnée du Boss, ou -1 avant son départ / après sa fin. */
+export function bossKillWaveProgress(now: number, waveIndex: number): number {
+  if (!bossKill.active || waveIndex < 0 || waveIndex >= F.bossKillWaveCount) return -1
+  const elapsed = now - (bossKill.start + waveIndex * F.bossKillWaveStepMs)
+  if (elapsed < 0 || elapsed >= F.bossKillWaveDurationMs) return -1
+  return elapsed / F.bossKillWaveDurationMs
+}
+
+/** Intensité 0..bossKillFlashAlpha du flash d'écran arcade à la destruction du Boss (décroissance quadratique). */
+export function bossKillFlashAlpha(now: number): number {
+  if (!bossKill.active) return 0
+  const t = (now - bossKill.start) / F.bossKillFlashMs
+  if (t < 0 || t >= 1) return 0
+  const rem = 1 - t
+  return F.bossKillFlashAlpha * rem * rem
+}
+
+/** Opacité 0..1 de la barre de PV du Boss flashant « 0% » juste après sa destruction. */
+export function bossKillBarAlpha(now: number): number {
+  if (!bossKill.active) return 0
+  const t = (now - bossKill.start) / F.bossKillBarMs
+  if (t < 0 || t >= 1) return 0
+  return 1 - t
+}
+
 // ------------------------------------------------------------------ remise à zéro (nouvelle partie)
 
 export function resetFx(): void {
@@ -633,5 +679,7 @@ export function resetFx(): void {
   bossHud.trail = 1
   bossHud.lastNow = -1e9
   bossHud.hitUntil = -1e9
+  bossKill.active = false
+  bossKill.start = -1e9
   particleCursor = 0
 }

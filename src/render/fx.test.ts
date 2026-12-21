@@ -10,6 +10,11 @@ import {
   cellPress,
   bossBarPctText,
   bossHud,
+  bossKill,
+  bossKillBarAlpha,
+  bossKillFlashAlpha,
+  bossKillProgress,
+  bossKillWaveProgress,
   cancelRecycleHold,
   currentStreak,
   flashAlpha,
@@ -513,5 +518,64 @@ describe('retour visuel des faisceaux laser et impacts', () => {
     expect(draw).toContain('laserImpactPulse(now, t.id, heat)')
     expect(draw).toContain('sh.laserImpactStar')
     expect(skia).toContain('laserImpactStar:')
+  })
+})
+
+describe('séquence de destruction du boss (ondes échelonnées, flash et barre 0 %)', () => {
+  it('déclenche la séquence sur registerKill(boss=true), progresse dans [0, 1) puis s’éteint', () => {
+    expect(bossKillProgress(1000)).toBe(-1)
+    registerKill(1000, 6.2, 2, 'boss', true)
+    expect(bossKill.active).toBe(true)
+    expect(bossKill.x).toBeCloseTo(6.2, 5)
+    expect(bossKill.y).toBeCloseTo(2.5, 5)
+    expect(bossKillProgress(1000)).toBeCloseTo(0, 5)
+    expect(bossKillProgress(1000 + F.bossKillMs / 2)).toBeCloseTo(0.5, 5)
+    expect(bossKillProgress(1000 + F.bossKillMs)).toBe(-1)
+    expect(bossKill.active).toBe(false)
+  })
+
+  it('échelonne les 3 ondes de choc avec bossKillWaveStepMs et les borne à [0, 1)', () => {
+    registerKill(2000, 5, 1, 'boss', true)
+    expect(bossKillWaveProgress(2000, 0)).toBeCloseTo(0, 5)
+    expect(bossKillWaveProgress(2000, 1)).toBe(-1)
+    expect(bossKillWaveProgress(2000, 2)).toBe(-1)
+    const t1 = 2000 + F.bossKillWaveStepMs + 10
+    expect(bossKillWaveProgress(t1, 0)).toBeGreaterThan(bossKillWaveProgress(t1, 1))
+    expect(bossKillWaveProgress(t1, 1)).toBeGreaterThan(0)
+    expect(bossKillWaveProgress(t1, 2)).toBe(-1)
+    const t2 = 2000 + 2 * F.bossKillWaveStepMs + 10
+    expect(bossKillWaveProgress(t2, 2)).toBeGreaterThan(0)
+    expect(bossKillWaveProgress(t2, 1)).toBeGreaterThan(bossKillWaveProgress(t2, 2))
+    expect(bossKillWaveProgress(t2, -1)).toBe(-1)
+    expect(bossKillWaveProgress(t2, F.bossKillWaveCount)).toBe(-1)
+  })
+
+  it('décroît le flash d’écran et la barre 0 %, émet des particules multi-couleurs et se réinitialise', () => {
+    registerKill(3000, 4, 3, 'boss', true)
+    expect(bossKillFlashAlpha(3000)).toBeCloseTo(F.bossKillFlashAlpha, 5)
+    expect(bossKillFlashAlpha(3000 + F.bossKillFlashMs / 2)).toBeCloseTo(F.bossKillFlashAlpha * 0.25, 5)
+    expect(bossKillFlashAlpha(3000 + F.bossKillFlashMs)).toBe(0)
+
+    expect(bossKillBarAlpha(3000)).toBeCloseTo(1, 5)
+    expect(bossKillBarAlpha(3000 + F.bossKillBarMs / 2)).toBeCloseTo(0.5, 5)
+    expect(bossKillBarAlpha(3000 + F.bossKillBarMs)).toBe(0)
+
+    const activeColors = new Set(particles.filter((p) => p.active).map((p) => p.color))
+    expect(activeColors.has('boss')).toBe(true)
+    expect(activeColors.has('gold')).toBe(true)
+    expect(activeColors.has('hitFlash')).toBe(true)
+
+    resetFx()
+    expect(bossKill.active).toBe(false)
+    expect(bossKillFlashAlpha(3000)).toBe(0)
+    expect(bossKillBarAlpha(3000)).toBe(0)
+  })
+
+  it('est branché dans drawGame.ts sans toucher au score ni au moteur', () => {
+    const draw = fs.readFileSync(path.join(__dirname, 'drawGame.ts'), 'utf8')
+    expect(draw).toContain('drawBossKillFx(canvas, v, now, hi)')
+    expect(draw).toContain('bossKillWaveProgress(now, i)')
+    expect(draw).toContain('bossKillFlashAlpha(now)')
+    expect(draw).toContain('bossKillBarAlpha(now)')
   })
 })

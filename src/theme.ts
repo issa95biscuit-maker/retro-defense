@@ -375,6 +375,17 @@ export const sizes = {
       cellPressLaneAlpha: 0.45, // ligne de mire sur le couloir quand un Laser est visé
       cellDenyMs: 320,
       cellDenyFillAlpha: 0.38,
+      // séquence visuelle de destruction du Boss (ondes de choc échelonnées, rayons, flash & barre 0 %, 60 fps sans allocation)
+      bossKillMs: 950,
+      bossKillFlashMs: 260,
+      bossKillFlashAlpha: 0.34,
+      bossKillWaveCount: 3,
+      bossKillWaveStepMs: 130,
+      bossKillWaveDurationMs: 560,
+      bossKillWaveMaxRadius: 1.85,
+      bossKillRays: 10,
+      bossKillRayRadius: 1.45,
+      bossKillBarMs: 560,
     },
     /** Durée max d'une frame pour le pas de simulation (après une mise en arrière-plan). */
     maxFrameMs: 250,
