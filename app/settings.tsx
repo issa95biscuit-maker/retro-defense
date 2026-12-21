@@ -2,7 +2,7 @@ import Constants from 'expo-constants'
 import { useRouter } from 'expo-router'
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
 import { useEffect, useMemo, useState } from 'react'
-import { StyleSheet, Switch, Text, View } from 'react-native'
+import { Platform, StyleSheet, Switch, Text, View } from 'react-native'
 import { CoinGeckoAttribution, Disclaimer } from '@/components/legal'
 import { NeonButton } from '@/components/neon-button'
 import { Panel } from '@/components/panel'
@@ -235,45 +235,53 @@ export default function SettingsScreen() {
         </View>
 
         <View style={styles.col}>
-          <Panel title="WALLET" tone="magenta">
-            <View
-              style={[
-                styles.statusCard,
-                {
-                  borderColor: account ? upColor : colors.panelBorder,
-                  borderLeftColor: account ? upColor : colors.panelBorder,
-                },
-              ]}
-            >
-              <View style={styles.statusHead}>
-                <Text style={[styles.statusBadge, xsSize, { color: account ? upColor : colors.textDim }]}>
-                  {account ? '● CONNECTÉ' : '○ HORS WALLET'}
+          {Platform.OS !== 'web' ? (
+            <Panel title="WALLET" tone="magenta">
+              <View
+                style={[
+                  styles.statusCard,
+                  {
+                    borderColor: account ? upColor : colors.panelBorder,
+                    borderLeftColor: account ? upColor : colors.panelBorder,
+                  },
+                ]}
+              >
+                <View style={styles.statusHead}>
+                  <Text style={[styles.statusBadge, xsSize, { color: account ? upColor : colors.textDim }]}>
+                    {account ? '● CONNECTÉ' : '○ HORS WALLET'}
+                  </Text>
+                </View>
+                <Text style={[styles.walletAddr, txtSize]}>
+                  {account ? ellipsify(account.address.toBase58()) : 'Non connecté'}
                 </Text>
+                {!account ? (
+                  <Text style={[styles.dim, dimSize]}>
+                    Connecte ton wallet depuis l’accueil pour envoyer ton score au classement du jour.
+                  </Text>
+                ) : null}
               </View>
-              <Text style={[styles.walletAddr, txtSize]}>
-                {account ? ellipsify(account.address.toBase58()) : 'Non connecté'}
-              </Text>
-              {!account ? (
-                <Text style={[styles.dim, dimSize]}>
-                  Connecte ton wallet depuis l’accueil pour envoyer ton score au classement du jour.
-                </Text>
+              {account ? (
+                <NeonButton
+                  small
+                  title="DÉCONNECTER"
+                  accessibilityLabel="Déconnecter le wallet"
+                  variant="ghost"
+                  onPress={() => void onDisconnect()}
+                />
               ) : null}
-            </View>
-            {account ? (
-              <NeonButton
-                small
-                title="DÉCONNECTER"
-                accessibilityLabel="Déconnecter le wallet"
-                variant="ghost"
-                onPress={() => void onDisconnect()}
-              />
-            ) : null}
-            {msg ? (
-              <View style={styles.notice}>
-                <Text style={[styles.dim, dimSize]}>{msg}</Text>
-              </View>
-            ) : null}
-          </Panel>
+              {msg ? (
+                <View style={styles.notice}>
+                  <Text style={[styles.dim, dimSize]}>{msg}</Text>
+                </View>
+              ) : null}
+            </Panel>
+          ) : (
+            <Panel title="DÉMO WEB" tone="magenta">
+              <Text style={[styles.txt, txtSize]}>
+                Jouable sans wallet. Le classement signé reste réservé à l’appli Android.
+              </Text>
+            </Panel>
+          )}
 
           <Panel title="À PROPOS">
             <View style={styles.aboutHead}>

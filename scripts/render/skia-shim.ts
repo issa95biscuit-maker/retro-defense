@@ -15,7 +15,7 @@ let real: Any = null
 let fontData: Uint8Array | null = null
 
 export async function initSkia(fontFile: string): Promise<void> {
-  const wasmDir = path.dirname(require.resolve('canvaskit-wasm/bin/canvaskit.wasm'))
+  const wasmDir = path.dirname((require as unknown as NodeRequire).resolve('canvaskit-wasm/bin/canvaskit.wasm'))
   const ck = await CanvasKitInit({ locateFile: (f: string) => path.join(wasmDir, f) })
   real = JsiSkApi(ck)
   fontData = new Uint8Array(readFileSync(fontFile))

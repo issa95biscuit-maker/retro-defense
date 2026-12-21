@@ -6,6 +6,8 @@ import { loadSettings } from '@/src/settings'
 import { StatusBar } from 'expo-status-bar'
 import 'react-native-reanimated'
 import { AppProviders } from '@/components/app-providers'
+import { RotateHint } from '@/components/rotate-hint'
+import { SkiaGate } from '@/components/skia-gate'
 import { colors, fonts } from '@/src/theme'
 
 export default function RootLayout() {
@@ -20,16 +22,19 @@ export default function RootLayout() {
   // Si la police échoue à se charger, le jeu démarre quand même avec la police système.
   if (!fontsLoaded && !fontError) return null
   return (
-    <AppProviders>
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'fade' }}>
-        <Stack.Screen name="index" />
-        <Stack.Screen name="game" options={{ gestureEnabled: false }} />
-        <Stack.Screen name="results" />
-        <Stack.Screen name="leaderboard" />
-        <Stack.Screen name="settings" />
-        <Stack.Screen name="help" />
-      </Stack>
-      <StatusBar style="light" hidden />
-    </AppProviders>
+    <SkiaGate>
+      <AppProviders>
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'fade' }}>
+          <Stack.Screen name="index" />
+          <Stack.Screen name="game" options={{ gestureEnabled: false }} />
+          <Stack.Screen name="results" />
+          <Stack.Screen name="leaderboard" />
+          <Stack.Screen name="settings" />
+          <Stack.Screen name="help" />
+        </Stack>
+        <StatusBar style="light" hidden />
+        <RotateHint />
+      </AppProviders>
+    </SkiaGate>
   )
 }

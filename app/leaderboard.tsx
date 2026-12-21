@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router'
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
 import { ellipsify } from '@/src/wallet-format'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { FlatList, StyleSheet, Text, View } from 'react-native'
+import { FlatList, Platform, StyleSheet, Text, View } from 'react-native'
 import { CoinGeckoAttribution, Disclaimer } from '@/components/legal'
 import { NeonButton } from '@/components/neon-button'
 import { Panel } from '@/components/panel'
@@ -79,21 +79,23 @@ export default function LeaderboardScreen() {
       <View style={styles.row}>
         <View style={styles.side}>
           <PixelTitle size="lg">CLASSEMENT</PixelTitle>
-
           <View style={styles.metaPills}>
             <View style={[styles.metaPill, { borderColor: goldColor }]}>
               <Text style={[styles.metaPillText, xsFont, { color: goldColor }]}>UTC · {date}</Text>
             </View>
-            <View style={[styles.metaPill, { borderColor: me ? accentColor : colors.panelBorder }]}>
-              <Text
-                style={[styles.metaPillText, xsFont, { color: me ? accentColor : colors.textDim }]}
-                numberOfLines={1}
-              >
-                {me ? `● ${ellipsify(me)}` : '○ Hors wallet'}
-              </Text>
-            </View>
+            {Platform.OS !== 'web' ? (
+              <View style={[styles.metaPill, { borderColor: me ? accentColor : colors.panelBorder }]}>
+                <Text
+                  style={[styles.metaPillText, xsFont, { color: me ? accentColor : colors.textDim }]}
+                  numberOfLines={1}
+                >
+                  {me ? `● ${ellipsify(me)}` : '○ Hors wallet'}
+                </Text>
+              </View>
+            ) : (
+              <Text style={[styles.dim, smFont]}>Démo web : classement en lecture seule.</Text>
+            )}
           </View>
-
           {mySummary ? (
             <View
               style={[styles.myCard, { borderColor: myBorderColor, borderLeftColor: myBorderColor }]}

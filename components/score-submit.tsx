@@ -1,6 +1,6 @@
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
 import { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native'
 import { NeonButton } from '@/components/neon-button'
 import { PROXY_URL, utcToday } from '@/src/api/proxy'
 import { buildScoreMessage } from '@/src/api/scoreMessage'
@@ -37,6 +37,9 @@ export function ScoreSubmit({ score, date, mode }: { score: number; date: string
 
   const smFont = { fontSize: scaledFont(sizes.font.sm, settings.textSize) }
 
+  if (Platform.OS === 'web') {
+    return <Text style={[styles.dim, smFont]}>Démo web : score local uniquement, sans envoi au classement.</Text>
+  }
   if (mode !== 'daily') return <Text style={[styles.dim, smFont]}>Entraînement : score non classé.</Text>
   if (date !== today) {
     return (

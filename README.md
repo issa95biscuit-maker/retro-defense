@@ -114,6 +114,7 @@ npm test                          # Jest : 10 suites, 134 tests (moteur, cockpit
 npx tsc --noEmit && npm run lint:check
 npm run render:docs              # régénère les images de docs/images (rendu hors appareil)
 npm run android                   # build de dev sur appareil / émulateur (Fake Wallet ou Seed Vault)
+npm run web                       # démo navigateur sans wallet (téléphone ou ordinateur)
 npm run simulate                  # simulation d’équilibrage (joueur scripté / sans défense)
 
 # APK de test (profil "preview" d'eas.json → APK installable)

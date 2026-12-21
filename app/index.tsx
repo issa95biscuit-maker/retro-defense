@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { Platform, StyleSheet, Text, View } from 'react-native'
 import { useFocusEffect, useRouter } from 'expo-router'
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
 import { colors, fonts, scaledFont, sizes, space, themeColor, type TextSize } from '@/src/theme'
@@ -229,14 +229,20 @@ export default function HomeScreen() {
             accessibilityLabel="Comment jouer"
             onPress={() => router.push('/help')}
           />
-          <NeonButton
-            small
-            variant="ghost"
-            title={account ? 'DÉCONNECTER ' + short(account.address.toString()) : 'CONNECTER LE WALLET'}
-            accessibilityLabel={account ? 'Déconnecter le wallet' : 'Connecter le wallet'}
-            onPress={() => void onConnect()}
-          />
-          {msg ? <Text style={[styles.hint, xsFont]}>{msg}</Text> : null}
+          {Platform.OS !== 'web' ? (
+            <>
+              <NeonButton
+                small
+                variant="ghost"
+                title={account ? 'DÉCONNECTER ' + short(account.address.toString()) : 'CONNECTER LE WALLET'}
+                accessibilityLabel={account ? 'Déconnecter le wallet' : 'Connecter le wallet'}
+                onPress={() => void onConnect()}
+              />
+              {msg ? <Text style={[styles.hint, xsFont]}>{msg}</Text> : null}
+            </>
+          ) : (
+            <Text style={[styles.hint, xsFont]}>Démo web : jouable sans wallet.</Text>
+          )}
         </View>
 
         <View style={styles.right}>
