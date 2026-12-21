@@ -458,6 +458,32 @@ export function leaderboardScoreRatio(score: number, topScore: number): number {
   return breakdownRatio(score, topScore)
 }
 
+export interface LeaderboardStats {
+  count: number
+  topScore: number
+  avgScore: number
+  entryScore: number
+}
+
+/** Statistiques visuelles du classement du jour (record, moyenne, seuil). Affichage seul. */
+export function leaderboardStats(top: readonly { score: number }[]): LeaderboardStats | null {
+  if (top.length === 0) return null
+  const clean = (n: number) => (Number.isFinite(n) && n > 0 ? Math.floor(n) : 0)
+  let topScore = 0
+  let sum = 0
+  for (const row of top) {
+    const s = clean(row.score)
+    if (s > topScore) topScore = s
+    sum += s
+  }
+  return {
+    count: top.length,
+    topScore,
+    avgScore: Math.round(sum / top.length),
+    entryScore: clean(top[top.length - 1].score),
+  }
+}
+
 export interface DailyThreatBadge {
   /** Symbole géométrique lisible sans couleur (accessibilité / mode daltonien). */
   symbol: '▲' | '◆' | '●'
