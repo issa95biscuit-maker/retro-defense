@@ -1,8 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
+import { GAME_CONFIG } from './game/config'
+import type { RobotType } from './game/types'
+import { themeColor, type ColorKey } from './theme'
 
 /**
- * Aide « Comment jouer » : 4 cartes courtes (robots, énergie, base/recyclage, Cockpit),
- * rouvrables depuis l'accueil et les Réglages.
+ * Aide « Comment jouer » : 4 cartes courtes (robots, énergie, base/recyclage, Cockpit) +
+ * fiches visuelles des robots et légende des aliens, rouvrables depuis l'accueil et les Réglages.
  * Ouverte automatiquement une seule fois (1er lancement), drapeau AsyncStorage `rd:help-seen:v1`.
  * Purement informatif : aucun effet sur le jeu ni sur le score.
  */
@@ -34,6 +37,61 @@ export const HELP_CARDS: readonly HelpCard[] = [
     tone: 'magenta',
   },
 ]
+
+export interface HelpRobotGuide {
+  type: RobotType
+  name: string
+  cost: number
+  role: string
+  colorKey: 'generator' | 'laser' | 'shield'
+}
+
+/** Fiches courtes des 3 robots dérivées directement de GAME_CONFIG (aucun nombre magique). */
+export const HELP_ROBOTS: readonly HelpRobotGuide[] = [
+  {
+    type: 'generator',
+    name: 'Générateur',
+    cost: GAME_CONFIG.robots.generator.cost,
+    role: `+${GAME_CONFIG.robots.generator.energyAmount} ⚡ toutes les ${GAME_CONFIG.robots.generator.intervalSec} s`,
+    colorKey: 'generator',
+  },
+  {
+    type: 'laser',
+    name: 'Laser',
+    cost: GAME_CONFIG.robots.laser.cost,
+    role: `${GAME_CONFIG.robots.laser.damagePerSec} dégâts/s sur sa ligne`,
+    colorKey: 'laser',
+  },
+  {
+    type: 'shield',
+    name: 'Bouclier',
+    cost: GAME_CONFIG.robots.shield.cost,
+    role: `${GAME_CONFIG.robots.shield.hp} PV · bloque les aliens`,
+    colorKey: 'shield',
+  },
+]
+
+export interface HelpAlienGuide {
+  id: 'fast' | 'tank' | 'flyer' | 'boss'
+  /** Symbole géométrique doublant la couleur (lisible en mode daltonien). */
+  symbol: '●' | '■' | '▲' | '★'
+  name: string
+  trait: string
+  colorKey: 'fast' | 'tank' | 'flyer' | 'boss'
+}
+
+/** Légende visuelle des 4 types d'aliens (symboles cohérents avec l'accueil et la grille). */
+export const HELP_ALIENS: readonly HelpAlienGuide[] = [
+  { id: 'fast', symbol: '●', name: 'Rapide', trait: 'Vitesse élevée', colorKey: 'fast' },
+  { id: 'tank', symbol: '■', name: 'Tank', trait: 'Très robuste', colorKey: 'tank' },
+  { id: 'flyer', symbol: '▲', name: 'Volant', trait: 'Saute 1 bouclier', colorKey: 'flyer' },
+  { id: 'boss', symbol: '★', name: 'Boss', trait: 'Rug Mothership', colorKey: 'boss' },
+]
+
+/** Couleur résolue d'une carte ou légende selon le mode daltonien (visuel seul). */
+export function helpToneColor(key: ColorKey, colorblind: boolean): string {
+  return themeColor(key, colorblind)
+}
 
 const KEY = 'rd:help-seen:v1'
 
