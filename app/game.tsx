@@ -640,6 +640,7 @@ function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void })
     [showToast],
   )
 
+  const levelTitle = setup.mode === 'daily' ? `Niveau du jour ${setup.daily?.date ?? 'n/d'}` : 'Entraînement'
   const cleared = waveCleared(hud)
   const waveIdx = cleared ? -1 : hud.wave - 1
   const waveLabel: TokenLabel | null = waveIdx >= 0 ? (labels.waves[waveIdx] ?? null) : null
@@ -650,7 +651,7 @@ function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void })
       {/* barre du haut */}
       <GameTopBar
         hud={hud}
-        levelTitle={setup.mode === 'daily' ? `Niveau du jour ${setup.daily?.date ?? 'n/d'}` : 'Entraînement'}
+        levelTitle={levelTitle}
         waveLabel={waveLabel}
         waveAlien={waveAlien}
         cockpitOpen={cockpitOpen}
@@ -743,7 +744,7 @@ function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void })
       </View>
 
       {hud.paused && hud.status === 'playing' && !cockpitOpen ? (
-        <PauseOverlay hud={hud} onResume={togglePause} onRestart={onRestart} onQuit={quit} />
+        <PauseOverlay hud={hud} levelTitle={levelTitle} onResume={togglePause} onRestart={onRestart} onQuit={quit} />
       ) : null}
 
       {cockpitOpen ? (

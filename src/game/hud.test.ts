@@ -8,7 +8,9 @@ import {
   newlyReady,
   energyDeficit,
   energyProgress,
+  pauseStats,
   pauseSummary,
+  waveProgress,
   readyRobots,
   snapshot,
   waveCleared,
@@ -140,5 +142,31 @@ describe('energyProgress / energyDeficit', () => {
     expect(energyDeficit(100, 100)).toBe(0)
     expect(energyDeficit(150, 100)).toBe(0)
     expect(energyDeficit(10, 0)).toBe(0)
+  })
+})
+
+describe('waveProgress / pauseStats', () => {
+  it('calcule la progression des vagues bornée entre 0 et 1', () => {
+    expect(waveProgress({ wave: 0, totalWaves: 5 })).toBe(0)
+    expect(waveProgress({ wave: 2, totalWaves: 5 })).toBe(0.4)
+    expect(waveProgress({ wave: 6, totalWaves: 5 })).toBe(1)
+    expect(waveProgress({ wave: 1, totalWaves: 0 })).toBe(0)
+  })
+
+  it('construit les 4 cartes statistiques de la pause sans toucher au score', () => {
+    const prep = pauseStats({ wave: 0, totalWaves: 4, score: 0, kills: 0, energy: 100 })
+    expect(prep.map((s) => [s.id, s.value])).toEqual([
+      ['wave', 'Prép.'],
+      ['score', '0'],
+      ['kills', '0'],
+      ['energy', '⚡ 100'],
+    ])
+    const mid = pauseStats({ wave: 3, totalWaves: 6, score: 420, kills: 19, energy: 75 })
+    expect(mid.map((s) => [s.id, s.value])).toEqual([
+      ['wave', '3/6'],
+      ['score', '420'],
+      ['kills', '19'],
+      ['energy', '⚡ 75'],
+    ])
   })
 })

@@ -173,3 +173,27 @@ export function energyDeficit(energy: number, cost: number): number {
   const cur = Number.isFinite(energy) && energy > 0 ? energy : 0
   return Math.max(0, Math.ceil(cost - cur))
 }
+
+/** Progression 0..1 des vagues lancées (barre de progression de l'écran de pause, affichage seul). */
+export function waveProgress(h: Pick<Hud, 'wave' | 'totalWaves'>): number {
+  if (!Number.isFinite(h.totalWaves) || h.totalWaves <= 0) return 0
+  if (!Number.isFinite(h.wave) || h.wave <= 0) return 0
+  return Math.min(1, h.wave / h.totalWaves)
+}
+
+export interface PauseStat {
+  id: 'wave' | 'score' | 'kills' | 'energy'
+  label: string
+  value: string
+  tone: 'accent' | 'gold' | 'danger' | 'generator'
+}
+
+/** Cartes statistiques affichées sur l'écran de pause (lecture seule, aucun impact sur le score). */
+export function pauseStats(h: Pick<Hud, 'wave' | 'totalWaves' | 'score' | 'kills' | 'energy'>): PauseStat[] {
+  return [
+    { id: 'wave', label: 'VAGUE', value: h.wave === 0 ? 'Prép.' : `${h.wave}/${h.totalWaves}`, tone: 'accent' },
+    { id: 'score', label: 'SCORE', value: String(h.score), tone: 'gold' },
+    { id: 'kills', label: 'ÉLIMINÉS', value: String(h.kills), tone: 'danger' },
+    { id: 'energy', label: 'ÉNERGIE', value: `⚡ ${h.energy}`, tone: 'generator' },
+  ]
+}
