@@ -6,6 +6,8 @@ import {
   hudKey,
   hudKeyFor,
   newlyReady,
+  energyDeficit,
+  energyProgress,
   pauseSummary,
   readyRobots,
   snapshot,
@@ -119,5 +121,24 @@ describe('pauseSummary', () => {
   it('résume la progression en préparation et en cours de vague', () => {
     expect(pauseSummary({ wave: 0, totalWaves: 5, score: 0, energy: 100 })).toBe('Préparation · Score 0 · ⚡ 100')
     expect(pauseSummary({ wave: 3, totalWaves: 6, score: 420, energy: 75 })).toBe('Vague 3/6 · Score 420 · ⚡ 75')
+  })
+})
+
+describe('energyProgress / energyDeficit', () => {
+  it('calcule la progression bornée 0..1 et le manque arrondi au-dessus', () => {
+    expect(energyProgress(0, 100)).toBe(0)
+    expect(energyProgress(-10, 100)).toBe(0)
+    expect(energyProgress(75, 100)).toBe(0.75)
+    expect(energyProgress(100, 100)).toBe(1)
+    expect(energyProgress(250, 100)).toBe(1)
+    expect(energyProgress(50, 0)).toBe(1)
+
+    expect(energyDeficit(0, 100)).toBe(100)
+    expect(energyDeficit(-5, 100)).toBe(100)
+    expect(energyDeficit(75, 100)).toBe(25)
+    expect(energyDeficit(75.2, 100)).toBe(25)
+    expect(energyDeficit(100, 100)).toBe(0)
+    expect(energyDeficit(150, 100)).toBe(0)
+    expect(energyDeficit(10, 0)).toBe(0)
   })
 })

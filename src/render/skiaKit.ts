@@ -82,12 +82,17 @@ export interface Shapes {
   generatorCore: SkPath
   laser: SkPath
   laserEye: SkPath
+  laserReticle: SkPath
   shield: SkPath
   shieldMarks: SkPath
+  shieldCracks1: SkPath
+  shieldCracks2: SkPath
   fast: SkPath
   fastEyes: SkPath
   tank: SkPath
   tankEyes: SkPath
+  tankArmor: SkPath
+  tankCracks: SkPath
   flyer: SkPath
   flyerEye: SkPath
   boss: SkPath
@@ -143,6 +148,21 @@ export function getShapes(): Shapes {
       .addRRect(RR(-0.36, 0.22, 0.56, 0.12, 0.05))
       .detach(),
     laserEye: B().addCircle(-0.08, -0.04, 0.07).detach(),
+    // Réticule de verrouillage laser (4 coins arcade autour de l'origine, rayon 1)
+    laserReticle: B()
+      .moveTo(-1, -0.55)
+      .lineTo(-1, -1)
+      .lineTo(-0.55, -1)
+      .moveTo(0.55, -1)
+      .lineTo(1, -1)
+      .lineTo(1, -0.55)
+      .moveTo(1, 0.55)
+      .lineTo(1, 1)
+      .lineTo(0.55, 1)
+      .moveTo(-0.55, 1)
+      .lineTo(-1, 1)
+      .lineTo(-1, 0.55)
+      .detach(),
     // Bouclier : grand panneau vertical
     shield: B()
       .addRRect(RR(-0.18, -0.4, 0.36, 0.8, 0.12))
@@ -158,6 +178,28 @@ export function getShapes(): Shapes {
       .lineTo(0, 0.09)
       .lineTo(0.09, 0.16)
       .detach(),
+    // Fissures du bouclier : stade 1 (entamé) et stade 2 (critique)
+    shieldCracks1: B()
+      .moveTo(0.16, -0.26)
+      .lineTo(0.04, -0.17)
+      .lineTo(0.08, -0.09)
+      .lineTo(-0.04, -0.02)
+      .moveTo(-0.16, 0.14)
+      .lineTo(-0.05, 0.2)
+      .lineTo(0.03, 0.16)
+      .detach(),
+    shieldCracks2: B()
+      .moveTo(-0.17, -0.3)
+      .lineTo(-0.04, -0.19)
+      .lineTo(-0.09, -0.06)
+      .lineTo(0.05, 0.04)
+      .lineTo(-0.02, 0.22)
+      .lineTo(0.12, 0.34)
+      .moveTo(0.05, 0.04)
+      .lineTo(0.17, 0.09)
+      .moveTo(-0.09, -0.06)
+      .lineTo(-0.17, -0.01)
+      .detach(),
     // Rapide : soucoupe
     fast: B()
       .addOval(R(-0.34, -0.06, 0.68, 0.2))
@@ -171,6 +213,26 @@ export function getShapes(): Shapes {
     // Tank : hexagone blindé + mandibules
     tank: hex.detach(),
     tankEyes: B().addCircle(-0.12, -0.06, 0.05).addCircle(0.06, -0.06, 0.05).addCircle(-0.03, 0.08, 0.04).detach(),
+    // Plaques de blindage intactes et fissures d'usure du Tank
+    tankArmor: B()
+      .moveTo(-0.18, -0.18)
+      .lineTo(0.14, -0.18)
+      .lineTo(0.22, 0)
+      .lineTo(0.14, 0.18)
+      .lineTo(-0.18, 0.18)
+      .moveTo(0.14, -0.18)
+      .lineTo(0.06, 0)
+      .lineTo(0.14, 0.18)
+      .detach(),
+    tankCracks: B()
+      .moveTo(-0.24, -0.14)
+      .lineTo(-0.06, -0.02)
+      .lineTo(-0.12, 0.12)
+      .lineTo(0.04, 0.22)
+      .moveTo(0.22, -0.12)
+      .lineTo(0.08, 0.02)
+      .lineTo(0.18, 0.15)
+      .detach(),
     // Volant : ailes en delta
     flyer: B()
       .moveTo(-0.32, 0)

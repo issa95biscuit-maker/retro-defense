@@ -25,7 +25,7 @@ import { applyCockpitResult, type CockpitResult } from '@/src/game/cockpit'
 import { GAME_CONFIG } from '@/src/game/config'
 import { createGame, placeRobot, recycleRobot, robotAt, setPaused, setSpeed, step } from '@/src/game/engine'
 import { fromDailyLevel } from '@/src/game/fromDailyLevel'
-import { hudKeyFor, newlyReady, readyRobots, snapshot, waveCleared, type Hud } from '@/src/game/hud'
+import { energyDeficit, hudKeyFor, newlyReady, readyRobots, snapshot, waveCleared, type Hud } from '@/src/game/hud'
 import type { DailyLevel } from '@/src/game/level-types'
 import { TRAINING_LEVEL } from '@/src/game/levels'
 import type { GameEvent, GameState, RobotType } from '@/src/game/types'
@@ -46,7 +46,9 @@ import {
 import { CockpitOverlay } from '@/src/render/CockpitOverlay'
 import { drawGame } from '@/src/render/drawGame'
 import {
+  cancelCellPress,
   cancelRecycleHold,
+  registerCellDenied,
   registerKill,
   registerPlaced,
   registerRecycled,
@@ -56,6 +58,7 @@ import {
   spawnParticles,
   spawnPopup,
   spawnRing,
+  startCellPress,
   startRecycleHold,
   streak,
   triggerShake,
@@ -192,6 +195,48 @@ function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void })
     laser: new Animated.Value(0),
     shield: new Animated.Value(0),
   }))
+  // palette : secousse et éclair de refus quand l'énergie manque ou que la recharge est en cours (visuel seul)
+  const [denyShake] = useState(() => ({
+    generator: new Animated.Value(0),
+    laser: new Animated.Value(0),
+    shield: new Animated.Value(0),
+  }))
+  const [denyFlash] = useState(() => ({
+    generator: new Animated.Value(0),
+    laser: new Animated.Value(0),
+    shield: new Animated.Value(0),
+  }))
+  const [energyShake] = useState(() => new Animated.Value(0))
+  const [energyFlash] = useState(() => new Animated.Value(0))
+  const triggerDenyFeedback = useCallback(
+    (robot: RobotType, reason: string | null) => {
+      if (reason !== 'energy' && reason !== 'cooldown') return
+      const stepMs = Math.round(G.paletteDenyShakeMs / 4)
+      const amp = G.paletteDenyShakePx
+      const shake = (v: Animated.Value) => {
+        v.stopAnimation()
+        v.setValue(0)
+        Animated.sequence([
+          Animated.timing(v, { toValue: -amp, duration: stepMs, useNativeDriver: true }),
+          Animated.timing(v, { toValue: amp, duration: stepMs, useNativeDriver: true }),
+          Animated.timing(v, { toValue: -Math.round(amp * 0.5), duration: stepMs, useNativeDriver: true }),
+          Animated.timing(v, { toValue: 0, duration: stepMs, useNativeDriver: true }),
+        ]).start()
+      }
+      const flash = (v: Animated.Value) => {
+        v.stopAnimation()
+        v.setValue(1)
+        Animated.timing(v, { toValue: 0, duration: G.paletteDenyFlashMs, useNativeDriver: true }).start()
+      }
+      shake(denyShake[robot])
+      flash(denyFlash[robot])
+      if (reason === 'energy') {
+        shake(energyShake)
+        flash(energyFlash)
+      }
+    },
+    [denyShake, denyFlash, energyShake, energyFlash],
+  )
   const prevReady = useRef<Record<RobotType, boolean> | null>(null)
   useEffect(() => {
     const next = readyRobots(hud)
@@ -226,6 +271,7 @@ function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void })
     const s = stateRef.current
     if (!s || cockpitOpenRef.current || !cockpitAvailable(s, cockpitUsedRef.current)) return
     cancelRecycleHold()
+    cancelCellPress()
     cockpitUsedRef.current = true
     cockpitOpenRef.current = true
     setCockpitOpen(true)
@@ -490,34 +536,52 @@ function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void })
     const cell = screenToCell(l, now, x, y)
     if (!cell) return
     const r = robotAt(s, cell.lane, cell.col)
-    if (!r) return
-    const refund = Math.floor(GAME_CONFIG.robots[r.type].cost * GAME_CONFIG.recycleRefundRatio)
-    startRecycleHold(cell.lane, cell.col, refund, now)
+    if (r) {
+      cancelCellPress()
+      const refund = Math.floor(GAME_CONFIG.robots[r.type].cost * GAME_CONFIG.recycleRefundRatio)
+      startRecycleHold(cell.lane, cell.col, refund, now)
+    } else {
+      cancelRecycleHold()
+      startCellPress(cell.lane, cell.col)
+    }
+  }
+
+  function onPressOut() {
+    cancelRecycleHold()
+    cancelCellPress()
   }
 
   function onTap(x: number, y: number) {
     cancelRecycleHold()
+    cancelCellPress()
     const l = layoutRef.current
     const s = stateRef.current
     if (!l || !s) return
-    const cell = screenToCell(l, performance.now(), x, y)
+    const now = performance.now()
+    const cell = screenToCell(l, now, x, y)
     if (!cell) return
     if (robotAt(s, cell.lane, cell.col)) {
+      haptic.denied()
+      registerCellDenied(cell.lane, cell.col, now)
       showToast(actionFailureText('occupied'))
       return
     }
     const r = placeRobot(s, selected, cell.lane, cell.col)
     if (r.ok) {
       stateRef.current = r.state
-      handleEvents(r.events, performance.now())
+      handleEvents(r.events, now)
     } else {
       haptic.denied()
-      showToast(actionFailureText(r.reason))
+      registerCellDenied(cell.lane, cell.col, now)
+      triggerDenyFeedback(selected, r.reason)
+      const deficit = r.reason === 'energy' ? energyDeficit(s.energy, GAME_CONFIG.robots[selected].cost) : 0
+      showToast(deficit > 0 ? `${actionFailureText('energy')} (manque ${deficit} ⚡)` : actionFailureText(r.reason))
     }
   }
 
   function onLongPress(x: number, y: number) {
     cancelRecycleHold()
+    cancelCellPress()
     const l = layoutRef.current
     const s = stateRef.current
     if (!l || !s) return
@@ -536,6 +600,7 @@ function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void })
 
   function togglePause() {
     cancelRecycleHold()
+    cancelCellPress()
     const s = stateRef.current
     if (s && s.status === 'playing') stateRef.current = setPaused(s, !s.paused)
   }
@@ -594,9 +659,22 @@ function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void })
       <View style={styles.body}>
         {/* palette */}
         <View style={styles.hud}>
-          <Text style={styles.energy} accessibilityLabel={'Énergie ' + hud.energy}>
-            ⚡ {hud.energy}
-          </Text>
+          <Animated.View style={[styles.energyWrap, { transform: [{ translateX: energyShake }] }]}>
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                StyleSheet.absoluteFill,
+                {
+                  backgroundColor: themeColor('danger', getSettings().colorblind),
+                  borderRadius: sizes.radius,
+                  opacity: energyFlash.interpolate({ inputRange: [0, 1], outputRange: [0, G.paletteDenyFlashAlpha] }),
+                },
+              ]}
+            />
+            <Text style={styles.energy} accessibilityLabel={'Énergie ' + hud.energy}>
+              ⚡ {hud.energy}
+            </Text>
+          </Animated.View>
           {ROBOTS.map((r) => (
             <PaletteItem
               key={r}
@@ -606,6 +684,8 @@ function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void })
               selected={selected === r}
               bonus={labels.robots[r]}
               flash={readyFlash[r]}
+              denyShake={denyShake[r]}
+              denyFlash={denyFlash[r]}
               onSelect={selectRobot}
             />
           ))}
@@ -628,7 +708,7 @@ function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void })
             const p = pointerXY(e.nativeEvent)
             if (p) onPressIn(p.x, p.y)
           }}
-          onPressOut={cancelRecycleHold}
+          onPressOut={onPressOut}
           onPress={(e) => {
             const p = pointerXY(e.nativeEvent)
             if (p) onTap(p.x, p.y)
@@ -691,6 +771,7 @@ const styles = StyleSheet.create({
   dimSmall: { color: colors.textDim, fontSize: sizes.font.xs },
   body: { flex: 1, flexDirection: 'row' },
   hud: { width: G.hudWidth, paddingHorizontal: sizes.gap, gap: sizes.gap / 2 },
+  energyWrap: { borderRadius: sizes.radius, overflow: 'hidden', paddingHorizontal: space.xs },
   energy: { color: colors.generator, fontFamily: fonts.pixel, fontSize: sizes.pixel.md, paddingVertical: space.xs },
   hudHelp: { color: colors.textDim, fontSize: G.hudHelpFont },
   hudFooter: { marginTop: 'auto', gap: sizes.gap / 2, paddingBottom: sizes.gap / 2 },

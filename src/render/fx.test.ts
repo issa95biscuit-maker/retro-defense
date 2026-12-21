@@ -3,9 +3,26 @@ import * as fs from 'fs'
 import * as path from 'path'
 import { sizes } from '@/src/theme'
 import {
+  bossBarFlash,
+  cancelCellPress,
+  cellDeny,
+  cellDenyAlpha,
+  cellPress,
+  bossBarPctText,
+  bossHud,
   cancelRecycleHold,
   currentStreak,
   flashAlpha,
+  generatorCharge,
+  generatorSurge,
+  laserOverheatPulse,
+  shieldCriticalPulse,
+  shieldWearStage,
+  flyerHoverPulse,
+  tankArmorStage,
+  tankStompImpact,
+  trackedHeat,
+  updateLaserHeat,
   particleAt,
   particles,
   popScale,
@@ -13,6 +30,7 @@ import {
   popups,
   recycleHold,
   recycleHoldProgress,
+  registerCellDenied,
   registerKill,
   registerRecycled,
   resetFx,
@@ -21,12 +39,14 @@ import {
   shakeOffset,
   spawnParticles,
   spawnPopup,
+  startCellPress,
   startRecycleHold,
   streak,
   sweepTracked,
   track,
   trackedCount,
   triggerShake,
+  updateBossBar,
 } from './fx'
 
 const F = sizes.game.fx
@@ -200,6 +220,216 @@ describe('jauge d’appui long de recyclage', () => {
   it('la grille branche onPressIn et onPressOut sur la jauge de recyclage', () => {
     const game = fs.readFileSync(path.join(__dirname, '..', '..', 'app', 'game.tsx'), 'utf8')
     expect(game).toContain('startRecycleHold(cell.lane, cell.col, refund, now)')
-    expect(game).toContain('onPressOut={cancelRecycleHold}')
+    expect(game).toContain('onPressOut={onPressOut}')
+  })
+})
+
+describe('barre de PV arcade du boss', () => {
+  it('initialise plein, déclenche éclair et traînée de dégâts lissée', () => {
+    updateBossBar(42, 600, 600, 1000)
+    expect(bossHud.ratio).toBe(1)
+    expect(bossHud.trail).toBe(1)
+    expect(bossBarFlash(1000)).toBe(0)
+
+    updateBossBar(42, 300, 600, 1050)
+    expect(bossHud.ratio).toBeCloseTo(0.5, 5)
+    expect(bossHud.trail).toBeGreaterThan(0.5)
+    expect(bossHud.trail).toBeLessThan(1)
+    expect(bossBarFlash(1050)).toBeCloseTo(1, 5)
+    expect(bossBarFlash(1050 + F.bossBarFlashMs + 1)).toBe(0)
+
+    // la traînée rattrape progressivement les PV restants puis se cale dessus
+    for (let t = 1150; t <= 3500; t += 100) updateBossBar(42, 300, 600, t)
+    expect(bossHud.trail).toBeCloseTo(0.5, 5)
+  })
+  it('se réinitialise sur un nouveau boss et sur resetFx', () => {
+    updateBossBar(1, 200, 600, 1000)
+    updateBossBar(2, 600, 600, 1100)
+    expect(bossHud.bossId).toBe(2)
+    expect(bossHud.ratio).toBe(1)
+    expect(bossHud.trail).toBe(1)
+    resetFx()
+    expect(bossHud.bossId).toBe(-1)
+  })
+  it('formate le pourcentage sans jamais afficher 0% pour un boss encore en vie', () => {
+    expect(bossBarPctText(1)).toBe('100%')
+    expect(bossBarPctText(0.501)).toBe('51%')
+    expect(bossBarPctText(0.001)).toBe('1%')
+    expect(bossBarPctText(0)).toBe('0%')
+  })
+})
+
+describe('jauge de charge des générateurs', () => {
+  it('monte de 0 à 1 entre la pose et nextActionTick et reste bornée', () => {
+    expect(generatorCharge(100, 460, 360)).toBe(0)
+    expect(generatorCharge(280, 460, 360)).toBeCloseTo(0.5, 5)
+    expect(generatorCharge(424, 460, 360)).toBeCloseTo(0.9, 5)
+    expect(generatorCharge(460, 460, 360)).toBe(1)
+    expect(generatorCharge(500, 460, 360)).toBe(1)
+    // bornes défensives (valeurs invalides ou non-générateur)
+    expect(generatorCharge(100, 0, 360)).toBe(0)
+    expect(generatorCharge(100, 460, 0)).toBe(0)
+    expect(generatorCharge(0, 600, 360)).toBe(0)
+  })
+  it('déclenche la pulsation de surtension uniquement en fin de charge (≥ genSurgeStart)', () => {
+    expect(generatorSurge(0, 1000)).toBe(0)
+    expect(generatorSurge(F.genSurgeStart - 0.01, 1000)).toBe(0)
+    const late = generatorSurge(0.95, 1000)
+    expect(late).toBeGreaterThan(0)
+    expect(late).toBeLessThanOrEqual(1)
+    expect(generatorSurge(1, 0)).toBeGreaterThan(0)
+  })
+  it('drawGame utilise la jauge de charge sur les générateurs', () => {
+    const draw = fs.readFileSync(path.join(__dirname, 'drawGame.ts'), 'utf8')
+    expect(draw).toContain('generatorCharge(s.tick, r.nextActionTick, GEN_INTERVAL_TICKS)')
+    expect(draw).toContain('generatorSurge(charge, now)')
+  })
+})
+
+describe('usure visuelle progressive des boucliers', () => {
+  it('classe intact (0), fissuré (1) et critique (2) selon les seuils de PV', () => {
+    expect(shieldWearStage(300, 300)).toBe(0)
+    expect(shieldWearStage(200, 300)).toBe(0) // 66.7 % > 66 %
+    expect(shieldWearStage(198, 300)).toBe(1) // 66 % -> stade 1
+    expect(shieldWearStage(120, 300)).toBe(1) // 40 % -> stade 1
+    expect(shieldWearStage(99, 300)).toBe(2) // 33 % -> stade 2
+    expect(shieldWearStage(10, 300)).toBe(2)
+  })
+
+  it('gère les cas limites (maxHp nul ou PV à zéro) sans erreur', () => {
+    expect(shieldWearStage(100, 0)).toBe(0)
+    expect(shieldWearStage(0, 300)).toBe(2)
+    expect(shieldWearStage(-5, 300)).toBe(2)
+  })
+
+  it('pulse uniquement au stade critique dans la plage [0.35, 1]', () => {
+    expect(shieldCriticalPulse(0, 1000)).toBe(0)
+    expect(shieldCriticalPulse(1, 1000)).toBe(0)
+    const samples = [0, 65, 130, 195, 260].map((t) => shieldCriticalPulse(2, t))
+    for (const v of samples) {
+      expect(v).toBeGreaterThanOrEqual(0.349)
+      expect(v).toBeLessThanOrEqual(1.001)
+    }
+    expect(Math.max(...samples)).toBeGreaterThan(0.95)
+    expect(Math.min(...samples)).toBeLessThan(0.4)
+  })
+})
+
+describe('chauffe et verrouillage des lasers', () => {
+  it('monte pendant le tir continu, se plafonne à 1 puis refroidit jusqu’à 0 au repos', () => {
+    const t = track(501, 100, 1000, 1)
+    expect(trackedHeat(501)).toBe(0)
+    expect(trackedHeat(9999)).toBe(0)
+
+    let h = 0
+    for (let now = 1100; now <= 4000; now += 100) {
+      h = updateLaserHeat(t, true, now)
+    }
+    expect(h).toBe(1)
+    expect(trackedHeat(501)).toBe(1)
+
+    for (let now = 4100; now <= 7500; now += 100) {
+      h = updateLaserHeat(t, false, now)
+    }
+    expect(h).toBe(0)
+    expect(trackedHeat(501)).toBe(0)
+  })
+
+  it('se fige proprement en pause sans saut à la reprise', () => {
+    const t = track(502, 100, 1000, 1)
+    const beforePause = updateLaserHeat(t, true, 1200)
+    expect(beforePause).toBeGreaterThan(0)
+    expect(updateLaserHeat(t, true, 6200, true)).toBe(beforePause)
+    const afterResume = updateLaserHeat(t, true, 6300, false)
+    expect(afterResume - beforePause).toBeCloseTo(F.laserHeatUpPerSec * 0.1, 4)
+  })
+
+  it('déclenche la pulsation de surchauffe uniquement au-delà de laserOverheatStart et se réinitialise', () => {
+    expect(laserOverheatPulse(0, 1000)).toBe(0)
+    expect(laserOverheatPulse(F.laserOverheatStart - 0.01, 1000)).toBe(0)
+    const hot = laserOverheatPulse(0.95, 1000)
+    expect(hot).toBeGreaterThan(0)
+    expect(hot).toBeLessThanOrEqual(1)
+
+    const draw = fs.readFileSync(path.join(__dirname, 'drawGame.ts'), 'utf8')
+    expect(draw).toContain('updateLaserHeat(tr, firing, now')
+    expect(draw).toContain('drawLaserLocks(canvas, s, lane, v, now)')
+
+    resetFx()
+    expect(trackedHeat(501)).toBe(0)
+  })
+})
+
+describe('signature visuelle des aliens Volants et Tanks', () => {
+  it('pulse le réacteur du Volant dans la plage [0, 1] avec déphasage par id', () => {
+    const samples = [0, 105, 210, 315, 420].map((t) => flyerHoverPulse(t, 1))
+    for (const v of samples) {
+      expect(v).toBeGreaterThanOrEqual(0)
+      expect(v).toBeLessThanOrEqual(1)
+    }
+    expect(Math.max(...samples)).toBeGreaterThan(0.9)
+    expect(Math.min(...samples)).toBeLessThan(0.1)
+    expect(flyerHoverPulse(100, 1)).not.toBeCloseTo(flyerHoverPulse(100, 2), 3)
+  })
+
+  it('classe le blindage du Tank en intact (0), fissuré (1) et critique (2)', () => {
+    expect(tankArmorStage(400, 400)).toBe(0)
+    expect(tankArmorStage(250, 400)).toBe(0) // 62.5 % > 60 %
+    expect(tankArmorStage(240, 400)).toBe(1) // 60 % -> stade 1
+    expect(tankArmorStage(150, 400)).toBe(1) // 37.5 % -> stade 1
+    expect(tankArmorStage(120, 400)).toBe(2) // 30 % -> stade 2
+    expect(tankArmorStage(0, 400)).toBe(2)
+    expect(tankArmorStage(100, 0)).toBe(0)
+  })
+
+  it('déclenche une impulsion de pas lourd uniquement au contact du sol', () => {
+    // Pour id = 0, sin(now / 420) = 0 quand now = 0 -> impact maximal (1)
+    expect(tankStompImpact(0, 0)).toBeCloseTo(1, 5)
+    // À mi-foulée (now = 420 * PI / 2), sin = 1 -> hors zone d'impact (0)
+    expect(tankStompImpact(420 * (Math.PI / 2), 0)).toBe(0)
+    // Juste après le contact (sin ≈ 0.12 = moitié de la zone 0.24) -> impact ≈ 0.5
+    const mid = tankStompImpact(420 * Math.asin(0.12), 0)
+    expect(mid).toBeGreaterThan(0.45)
+    expect(mid).toBeLessThan(0.55)
+  })
+
+  it('est branché dans drawGame.ts pour les Volants et les Tanks', () => {
+    const draw = fs.readFileSync(path.join(__dirname, 'drawGame.ts'), 'utf8')
+    expect(draw).toContain('flyerHoverPulse(now, a.id)')
+    expect(draw).toContain('tankArmorStage(a.hp, a.maxHp)')
+    expect(draw).toContain('tankStompImpact(now, a.id)')
+  })
+})
+
+describe('prévisualisation de case au toucher & éclair de refus', () => {
+  it('active, met à jour et annule proprement la prévisualisation de case', () => {
+    resetFx()
+    expect(cellPress.active).toBe(false)
+    startCellPress(2, 4)
+    expect(cellPress).toEqual({ active: true, lane: 2, col: 4 })
+    cancelCellPress()
+    expect(cellPress.active).toBe(false)
+  })
+
+  it("déclenche un éclair de refus qui décroît de 1 à 0 sur cellDenyMs et se réinitialise", () => {
+    resetFx()
+    expect(cellDenyAlpha(1000)).toBe(0)
+    registerCellDenied(1, 3, 1000)
+    expect(cellDeny.lane).toBe(1)
+    expect(cellDeny.col).toBe(3)
+    expect(cellDenyAlpha(1000)).toBeCloseTo(1, 5)
+    expect(cellDenyAlpha(1000 + F.cellDenyMs / 2)).toBeCloseTo(0.5, 5)
+    expect(cellDenyAlpha(1000 + F.cellDenyMs)).toBe(0)
+    resetFx()
+    expect(cellDenyAlpha(1000)).toBe(0)
+  })
+
+  it('est branché dans drawGame.ts et app/game.tsx sans toucher au score', () => {
+    const draw = fs.readFileSync(path.join(__dirname, 'drawGame.ts'), 'utf8')
+    const game = fs.readFileSync(path.join(__dirname, '..', '..', 'app', 'game.tsx'), 'utf8')
+    expect(draw).toContain('drawCellPress(canvas, s, v, now, selected, k)')
+    expect(draw).toContain('drawCellDeny(canvas, now, k)')
+    expect(game).toContain('startCellPress(cell.lane, cell.col)')
+    expect(game).toContain('registerCellDenied(cell.lane, cell.col, now)')
   })
 })

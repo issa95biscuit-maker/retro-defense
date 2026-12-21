@@ -297,6 +297,8 @@ export interface Tracked {
   nextFlashAt: number
   born: number
   seen: number
+  heat: number
+  heatAt: number
 }
 const tracked = new Map<number, Tracked>()
 const HP_EPS = 0.01
@@ -305,7 +307,7 @@ const HP_EPS = 0.01
 export function track(id: number, hp: number, now: number, frame: number): Tracked {
   let t = tracked.get(id)
   if (!t) {
-    t = { hp, flashUntil: -1e9, nextFlashAt: -1e9, born: now, seen: frame }
+    t = { hp, flashUntil: -1e9, nextFlashAt: -1e9, born: now, seen: frame, heat: 0, heatAt: now }
     tracked.set(id, t)
     return t
   }
@@ -371,6 +373,183 @@ export function recycleHoldProgress(now: number, totalMs: number = sizes.game.lo
   return Math.min(elapsed / span, 1)
 }
 
+// ------------------------------------------------------------------ barre de PV arcade du boss (visuel seul)
+
+const PCT_TEXT: string[] = Array.from({ length: 101 }, (_, i) => i + '%')
+export const bossHud = { bossId: -1, ratio: 1, trail: 1, lastNow: -1e9, hitUntil: -1e9 }
+
+/**
+ * Met à jour l'état visuel de la barre de PV du boss (traînée de dégâts + éclair à l'impact).
+ * Aucune allocation par image ; ne lit que l'état courant du boss.
+ */
+export function updateBossBar(bossId: number, hp: number, maxHp: number, now: number): void {
+  const ratio = maxHp > 0 ? Math.min(Math.max(hp / maxHp, 0), 1) : 0
+  if (bossId !== bossHud.bossId) {
+    bossHud.bossId = bossId
+    bossHud.ratio = ratio
+    bossHud.trail = ratio
+    bossHud.lastNow = now
+    bossHud.hitUntil = -1e9
+    return
+  }
+  if (ratio < bossHud.ratio - 0.0005) bossHud.hitUntil = now + F.bossBarFlashMs
+  const dt = Math.min(Math.max(now - bossHud.lastNow, 0), sizes.game.maxFrameMs) / 1000
+  if (bossHud.trail > ratio) {
+    bossHud.trail = Math.max(ratio, bossHud.trail - F.bossBarTrailPerSec * dt)
+  } else {
+    bossHud.trail = ratio
+  }
+  bossHud.ratio = ratio
+  bossHud.lastNow = now
+}
+
+export function bossBarFlash(now: number): number {
+  const a = (bossHud.hitUntil - now) / F.bossBarFlashMs
+  return a > 0 ? Math.min(a, 1) : 0
+}
+
+/** Libellé pourcentage précalculé (« 1% »..« 100% », « 0% » si nul) sans allocation. */
+export function bossBarPctText(ratio: number): string {
+  if (!(ratio > 0)) return PCT_TEXT[0]
+  const pct = Math.min(100, Math.max(1, Math.ceil(ratio * 100)))
+  return PCT_TEXT[pct]
+}
+
+// ------------------------------------------------------------------ jauge de charge des générateurs (visuel seul)
+
+/**
+ * Progression de charge 0..1 d'un générateur vers sa prochaine production d'énergie (lecture seule).
+ * 0 juste après la pose ou une production, 1 juste avant le +25 ⚡.
+ */
+export function generatorCharge(tick: number, nextActionTick: number, intervalTicks: number): number {
+  if (!(intervalTicks > 0) || !(nextActionTick > 0)) return 0
+  const remaining = nextActionTick - tick
+  if (remaining <= 0) return 1
+  const ratio = 1 - remaining / intervalTicks
+  return ratio <= 0 ? 0 : ratio >= 1 ? 1 : ratio
+}
+
+/** Pulsation 0..1 dans la phase finale de charge (≥ genSurgeStart) juste avant la production d'énergie. */
+export function generatorSurge(charge: number, now: number): number {
+  if (charge < F.genSurgeStart) return 0
+  const ramp = (charge - F.genSurgeStart) / Math.max(1 - F.genSurgeStart, 0.01)
+  const pulse = 0.5 + 0.5 * Math.sin((now / F.genSurgePulseMs) * Math.PI * 2)
+  return Math.min(ramp, 1) * (0.4 + 0.6 * pulse)
+}
+
+// ------------------------------------------------------------------ usure visuelle des boucliers (visuel seul)
+
+export type ShieldWearStage = 0 | 1 | 2
+
+/**
+ * Stade d'usure visuelle d'un bouclier (0 = intact, 1 = fissuré, 2 = critique).
+ * Lecture seule ; aucun effet sur le moteur ou le score.
+ */
+export function shieldWearStage(hp: number, maxHp: number): ShieldWearStage {
+  if (!(maxHp > 0)) return 0
+  const ratio = hp / maxHp
+  if (ratio <= F.shieldWearStage2) return 2
+  if (ratio <= F.shieldWearStage1) return 1
+  return 0
+}
+
+/** Pulsation d'alerte 0..1 quand un bouclier est en état critique (stade 2), 0 sinon. */
+export function shieldCriticalPulse(stage: ShieldWearStage, now: number): number {
+  if (stage < 2) return 0
+  return 0.35 + 0.65 * (0.5 + 0.5 * Math.sin((now / F.shieldCriticalPulseMs) * Math.PI * 2))
+}
+
+// ------------------------------------------------------------------ chauffe et verrouillage des lasers (visuel seul)
+
+/**
+ * Met à jour la chauffe visuelle 0..1 d'un canon laser (lecture seule, aucune incidence sur les dégâts ou le score).
+ * Monte pendant le tir continu, refroidit au repos, se fige proprement en pause sans saut à la reprise.
+ */
+export function updateLaserHeat(t: Tracked, firing: boolean, now: number, paused = false): number {
+  const dt = Math.min(Math.max(now - t.heatAt, 0), sizes.game.maxFrameMs) / 1000
+  t.heatAt = now
+  if (paused) return t.heat
+  if (firing) {
+    t.heat = Math.min(1, t.heat + F.laserHeatUpPerSec * dt)
+  } else {
+    t.heat = Math.max(0, t.heat - F.laserCoolPerSec * dt)
+  }
+  return t.heat
+}
+
+/** Pulsation 0..1 quand un canon laser est en pleine cadence (≥ laserOverheatStart), 0 sinon. */
+export function laserOverheatPulse(heat: number, now: number): number {
+  if (heat < F.laserOverheatStart) return 0
+  const ramp = (heat - F.laserOverheatStart) / Math.max(1 - F.laserOverheatStart, 0.01)
+  const pulse = 0.5 + 0.5 * Math.sin((now / F.laserOverheatPulseMs) * Math.PI * 2)
+  return Math.min(ramp, 1) * (0.45 + 0.55 * pulse)
+}
+
+/** Retourne la chauffe visuelle actuelle d'un robot suivi (0 si inconnu). */
+export function trackedHeat(id: number): number {
+  return tracked.get(id)?.heat ?? 0
+}
+
+// ------------------------------------------------------------------ signature visuelle Volants et Tanks (visuel seul)
+
+export type TankArmorStage = 0 | 1 | 2
+
+/** Pulsation douce 0..1 du réacteur et de l'anneau d'ancrage au sol d'un alien Volant. */
+export function flyerHoverPulse(now: number, id: number): number {
+  return 0.5 + 0.5 * Math.sin((now / F.flyerPulseMs) * Math.PI * 2 + id)
+}
+
+/**
+ * Stade visuel du blindage d'un alien Tank (0 = intact, 1 = fissuré, 2 = percé/critique).
+ * Lecture seule ; aucun effet sur le moteur ou le score.
+ */
+export function tankArmorStage(hp: number, maxHp: number): TankArmorStage {
+  if (!(maxHp > 0)) return 0
+  const ratio = hp / maxHp
+  if (ratio <= F.tankArmorStage2) return 2
+  if (ratio <= F.tankArmorStage1) return 1
+  return 0
+}
+
+/**
+ * Impulsion 0..1 au moment exact où le pas lourd d'un Tank touche le sol (synchronisée avec le stomp).
+ * Vaut 1 au contact, décroît jusqu'à 0 en dehors de la zone d'impact.
+ */
+export function tankStompImpact(now: number, id: number): number {
+  const phase = Math.abs(Math.sin(now / F.tankStompPeriodMs + id))
+  if (phase >= F.tankStompImpactZone) return 0
+  return 1 - phase / F.tankStompImpactZone
+}
+
+// ------------------------------------------------------------------ prévisualisation de case & éclair de refus (visuel seul)
+
+export const cellPress = { active: false, lane: 0, col: 0 }
+export const cellDeny = { lane: 0, col: 0, until: -1e9 }
+
+/** Active la prévisualisation tactile sur une case vide de la grille (visuel seul). */
+export function startCellPress(lane: number, col: number): void {
+  cellPress.active = true
+  cellPress.lane = lane
+  cellPress.col = col
+}
+
+export function cancelCellPress(): void {
+  cellPress.active = false
+}
+
+/** Déclenche un bref éclair de refus directement sur la case touchée (visuel seul). */
+export function registerCellDenied(lane: number, col: number, now: number): void {
+  cellDeny.lane = lane
+  cellDeny.col = col
+  cellDeny.until = now + F.cellDenyMs
+}
+
+/** Intensité 0..1 de l'éclair de refus sur la dernière case refusée (0 si expiré). */
+export function cellDenyAlpha(now: number): number {
+  const a = (cellDeny.until - now) / F.cellDenyMs
+  return a > 0 ? Math.min(a, 1) : 0
+}
+
 // ------------------------------------------------------------------ remise à zéro (nouvelle partie)
 
 export function resetFx(): void {
@@ -386,5 +565,12 @@ export function resetFx(): void {
   shakeState.amp = 0
   tracked.clear()
   cancelRecycleHold()
+  cancelCellPress()
+  cellDeny.until = -1e9
+  bossHud.bossId = -1
+  bossHud.ratio = 1
+  bossHud.trail = 1
+  bossHud.lastNow = -1e9
+  bossHud.hitUntil = -1e9
   particleCursor = 0
 }

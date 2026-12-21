@@ -190,6 +190,12 @@ export const sizes = {
     paletteReadyFlashMs: 450,
     paletteReadyFlashAlpha: 0.35,
     paletteNotReadyOpacity: 0.6,
+    // retour visuel quand l'énergie manque : jauge d'avancement + secousse/éclair de refus (visuel seul)
+    paletteEnergyBarHeight: 3,
+    paletteDenyShakePx: 5,
+    paletteDenyShakeMs: 240,
+    paletteDenyFlashMs: 320,
+    paletteDenyFlashAlpha: 0.28,
     /** Lisibilité de la palette (passe 7) : nom du robot en police système grasse (la police pixel à 11 px
      *  ne tient pas dans les 132 px : « GÉNÉRATEUR » = 10 em), coût / bonus / aide à 13 px. */
     paletteNameFont: 12,
@@ -318,6 +324,46 @@ export const sizes = {
       recycleBarHeight: 5,
       recycleBarOffset: 0.56, // fraction de case au-dessus du centre
       recycleShakeCells: 0.022,
+      // barre de PV arcade du boss Rug Mothership en haut du ciel (visuel seul, 60 fps sans allocation)
+      bossBarWidthFrac: 0.42,
+      bossBarMinWidth: 168,
+      bossBarMaxFrac: 0.56,
+      bossBarHeight: 10,
+      bossBarFont: 11,
+      bossBarTrailPerSec: 0.35, // vitesse de rattrapage de la traînée de dégâts (fraction de barre / s)
+      bossBarFlashMs: 140,
+      // jauge de charge en direct sur les générateurs (visuel seul, 60 fps sans allocation)
+      genBarWidth: 0.56, // fraction de case
+      genBarHeight: 3,
+      genBarOffset: 0.34, // fraction de case sous le centre du robot (au pied du générateur)
+      genSurgeStart: 0.85, // au-delà de 85 % de charge, le cœur et la jauge pulsent juste avant le +25 ⚡
+      genSurgePulseMs: 180,
+      // fissures et usure visuelle progressive sur les boucliers (visuel seul, 60 fps sans allocation)
+      shieldWearStage1: 0.66, // sous 66 % de PV : premières fissures visibles
+      shieldWearStage2: 0.33, // sous 33 % de PV : fissures profondes + pulsation d'alerte critique
+      shieldCriticalPulseMs: 260,
+      // verrouillage de cible et chauffe en direct sur les lasers (visuel seul, 60 fps sans allocation)
+      laserHeatUpPerSec: 0.55, // montée 0 -> 1 en ~1,8 s de tir continu
+      laserCoolPerSec: 0.45, // refroidissement progressif dès que le couloir est libre
+      laserOverheatStart: 0.75, // au-delà de 75 %, canon et jauge pulsent en pleine cadence
+      laserOverheatPulseMs: 160,
+      laserBarWidth: 0.56, // fraction de case (symétrique avec la jauge des générateurs)
+      laserBarHeight: 3,
+      laserBarOffset: 0.34, // fraction de case sous le centre du robot
+      laserReticleScale: 0.42, // rayon du réticule de verrouillage en fraction de case
+      // signature visuelle des aliens Volants et Tanks (visuel seul, 60 fps sans allocation)
+      flyerAnchorRadius: 0.24, // rayon de l'anneau d'ancrage au sol sous le Volant (fraction de case)
+      flyerPulseMs: 420, // période de pulsation du réacteur et de l'anneau antigrav
+      tankStompPeriodMs: 420, // période d'un pas lourd (synchronisée avec le stomp visuel)
+      tankStompImpactZone: 0.24, // fraction basse de la foulée où l'onde de sol se déclenche
+      tankArmorStage1: 0.6, // sous 60 % de PV : blindage fissuré
+      tankArmorStage2: 0.3, // sous 30 % de PV : blindage percé + pulsation critique
+      // prévisualisation de case au toucher & éclair de refus sur la grille (visuel seul, 60 fps sans allocation)
+      cellPressFillAlpha: 0.34,
+      cellPressStrokeAlpha: 0.95,
+      cellPressLaneAlpha: 0.45, // ligne de mire sur le couloir quand un Laser est visé
+      cellDenyMs: 320,
+      cellDenyFillAlpha: 0.38,
     },
     /** Durée max d'une frame pour le pas de simulation (après une mise en arrière-plan). */
     maxFrameMs: 250,
