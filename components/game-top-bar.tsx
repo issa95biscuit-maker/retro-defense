@@ -1,8 +1,16 @@
 import { StyleSheet, Text, View } from 'react-native'
 import { NeonButton } from '@/components/neon-button'
-import { waveCleared, waveTitle, type Hud } from '@/src/game/hud'
+import {
+  alienBadge,
+  cockpitButtonInfo,
+  waveBarTone,
+  waveCleared,
+  waveProgress,
+  waveTitle,
+  type Hud,
+} from '@/src/game/hud'
 import type { AlienType } from '@/src/game/level-types'
-import { tokenText, alienNameFr, speedButtonLabel, type TokenLabel } from '@/src/game/view'
+import { speedButtonLabel, tokenText, type TokenLabel } from '@/src/game/view'
 import { getSettings } from '@/src/settings'
 import { colors, fonts, scaledFont, sizes, themeColor } from '@/src/theme'
 
@@ -20,7 +28,7 @@ interface Props {
   onPause: () => void
 }
 
-/** Barre du haut de l'écran de jeu : ✕, vague, score, Cockpit, vitesse, pause. Affichage seulement. */
+/** Barre du haut de l'écran de jeu : ✕, badge de vague + marché, stats, jauge de vague, Cockpit, vitesse, pause. Affichage seulement. */
 export function GameTopBar({
   hud,
   levelTitle,
@@ -38,40 +46,101 @@ export function GameTopBar({
   const downCol = themeColor('down', cb)
   const dangerCol = themeColor('danger', cb)
   const bossCol = themeColor('boss', cb)
+  const goldCol = themeColor('gold', cb)
+  const toneCol = themeColor(waveBarTone(hud), cb)
+  const alien = alienBadge(waveAlien)
+  const alienCol = alien ? themeColor(alien.colorKey, cb) : null
+  const progressPct = Math.round(waveProgress(hud) * 100)
+  const cockpit = cockpitButtonInfo({ ready: hud.cockpitReady, open: cockpitOpen, used: hud.cockpitUsed })
+  const smallFont = scaledFont(sizes.font.xs, textSize)
+
   return (
     <View style={styles.topBar}>
       <NeonButton small variant="ghost" title="✕" accessibilityLabel="Mettre en pause et quitter" onPress={onQuit} />
       <View style={styles.waveBox}>
-        <Text style={styles.waveText} numberOfLines={1}>
-          <Text style={cleared ? { color: upCol } : null}>{waveTitle(hud)}</Text>
+        <View style={styles.row}>
+          <View style={[styles.waveBadge, { borderColor: toneCol }]}>
+            <Text style={[styles.waveText, { color: cleared || hud.bossOnField ? toneCol : colors.text }]} numberOfLines={1}>
+              {waveTitle(hud)}
+            </Text>
+          </View>
+          {alien && alienCol ? (
+            <View style={[styles.alienChip, { borderColor: alienCol }]}>
+              <Text style={[styles.chipText, { color: alienCol, fontSize: smallFont }]} numberOfLines={1}>
+                {alien.shape} {alien.name}
+              </Text>
+            </View>
+          ) : null}
           {waveLabel ? (
             <Text
-              style={{ color: waveLabel.down ? downCol : waveLabel.down === false ? upCol : colors.textDim }}
+              style={[
+                styles.marketText,
+                {
+                  fontSize: smallFont,
+                  color: waveLabel.down ? downCol : waveLabel.down === false ? upCol : colors.textDim,
+                },
+              ]}
+              numberOfLines={1}
             >
-              {'  '}
               {tokenText(waveLabel)}
-              {waveAlien ? ' · ' + alienNameFr(waveAlien) : ''}
             </Text>
           ) : null}
-          {hud.bossOnField ? <Text style={{ color: bossCol }}>{'  '}BOSS</Text> : null}
-        </Text>
-        <Text style={[styles.dimSmall, { fontSize: scaledFont(sizes.font.xs, textSize) }]} numberOfLines={1}>
-          {levelTitle} · Score {hud.score} · {hud.kills} éliminés
+          {hud.bossOnField ? (
+            <View style={[styles.bossPill, { backgroundColor: bossCol }]}>
+              <Text style={styles.bossPillText} numberOfLines={1}>
+                ◆ BOSS
+              </Text>
+            </View>
+          ) : null}
+        </View>
+
+        <View style={styles.row}>
+          <Text style={[styles.levelText, { fontSize: smallFont }]} numberOfLines={1}>
+            {levelTitle}
+          </Text>
+          <View style={[styles.statChip, { borderColor: goldCol }]}>
+            <Text
+              style={[styles.statText, { color: goldCol, fontSize: smallFont }]}
+              numberOfLines={1}
+              accessibilityLabel={`Score ${hud.score}`}
+            >
+              ★ {hud.score}
+            </Text>
+          </View>
+          <Text
+            style={[styles.dimSmall, { fontSize: smallFont }]}
+            numberOfLines={1}
+            accessibilityLabel={`${hud.kills} éliminés`}
+          >
+            {hud.kills} élim.
+          </Text>
           {hud.wave > 0 && hud.aliensLeft > 0 ? (
-            <Text style={[styles.aliensLeft, { color: dangerCol }]} accessibilityLabel={`${hud.aliensLeft} aliens restants`}>
-              {' · 👾 '}
-              {hud.aliensLeft}
-            </Text>
+            <View style={[styles.statChip, { borderColor: dangerCol }]}>
+              <Text
+                style={[styles.statText, { color: dangerCol, fontSize: smallFont }]}
+                numberOfLines={1}
+                accessibilityLabel={`${hud.aliensLeft} aliens restants`}
+              >
+                👾 {hud.aliensLeft}
+              </Text>
+            </View>
+          ) : cleared ? (
+            <View style={[styles.statChip, { borderColor: upCol }]}>
+              <Text style={[styles.statText, { color: upCol, fontSize: smallFont }]} numberOfLines={1}>
+                ✔ Calme
+              </Text>
+            </View>
           ) : null}
-        </Text>
+        </View>
       </View>
+
       <NeonButton
         small
         variant="warn"
-        title="COCKPIT"
+        title={cockpit.title}
         disabled={!hud.cockpitReady || cockpitOpen}
         pulse={hud.cockpitReady && !cockpitOpen}
-        accessibilityLabel="Cockpit : mini-jeu de tir, disponible"
+        accessibilityLabel={cockpit.accessibilityLabel}
         onPress={onCockpit}
       />
       <NeonButton
@@ -93,6 +162,10 @@ export function GameTopBar({
         accessibilityLabel={hud.paused ? 'Reprendre' : 'Pause'}
         onPress={onPause}
       />
+
+      <View pointerEvents="none" style={styles.progressTrack}>
+        <View style={[styles.progressFill, { width: `${progressPct}%`, backgroundColor: toneCol }]} />
+      </View>
     </View>
   )
 }
@@ -108,8 +181,55 @@ const styles = StyleSheet.create({
     borderBottomWidth: sizes.border,
     borderBottomColor: colors.panelBorder,
   },
-  waveBox: { flex: 1 },
-  aliensLeft: { color: colors.danger, fontWeight: '700' },
+  waveBox: { flex: 1, minWidth: 0, justifyContent: 'center', gap: 2 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
+  waveBadge: {
+    borderWidth: 1,
+    borderRadius: 4,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    backgroundColor: colors.bg,
+    flexShrink: 1,
+  },
   waveText: { color: colors.text, fontFamily: fonts.pixel, fontSize: sizes.pixel.sm },
-  dimSmall: { color: colors.textDim, fontSize: sizes.font.xs },
+  alienChip: {
+    borderWidth: 1,
+    borderRadius: 4,
+    paddingHorizontal: 5,
+    paddingVertical: 0,
+    backgroundColor: colors.bg,
+  },
+  chipText: { fontWeight: '700' },
+  marketText: { fontWeight: '700', flexShrink: 1 },
+  bossPill: {
+    borderRadius: 4,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+  },
+  bossPillText: {
+    color: colors.buttonText,
+    fontFamily: fonts.pixel,
+    fontSize: sizes.pixel.xs,
+  },
+  levelText: { color: colors.textDim, flexShrink: 1 },
+  statChip: {
+    borderWidth: 1,
+    borderRadius: 4,
+    paddingHorizontal: 5,
+    paddingVertical: 0,
+    backgroundColor: colors.bg,
+  },
+  statText: { fontWeight: '700' },
+  dimSmall: { color: colors.textDim },
+  progressTrack: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 2,
+    backgroundColor: colors.hpBack,
+  },
+  progressFill: {
+    height: '100%',
+  },
 })

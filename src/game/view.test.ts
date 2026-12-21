@@ -15,6 +15,7 @@ import {
   podiumOrder,
   leaderboardMySummary,
   leaderboardScoreRatio,
+  leaderboardStats,
   cockpitAvailable,
   dateSeed,
   defeatTip,
@@ -533,6 +534,21 @@ describe('leaderboardMySummary & leaderboardScoreRatio', () => {
     expect(leaderboardScoreRatio(2400, 2400)).toBe(1)
     expect(leaderboardScoreRatio(0, 2400)).toBe(0)
     expect(leaderboardScoreRatio(100, 0)).toBe(0)
+  })
+  it('résume le classement du jour (record, moyenne, seuil) et retourne null si vide', () => {
+    expect(leaderboardStats([])).toBeNull()
+    expect(leaderboardStats(top)).toEqual({
+      count: 3,
+      topScore: 2400,
+      avgScore: 2233,
+      entryScore: 2150,
+    })
+    expect(leaderboardStats([{ score: Number.NaN }, { score: -50 }, { score: 800.9 }])).toEqual({
+      count: 3,
+      topScore: 800,
+      avgScore: 267,
+      entryScore: 800,
+    })
   })
 })
 

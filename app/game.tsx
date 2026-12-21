@@ -15,7 +15,8 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { CoinGeckoAttribution } from '@/components/legal'
 import { GameTopBar } from '@/components/game-top-bar'
 import { NeonButton } from '@/components/neon-button'
-import { PaletteItem } from '@/components/palette-item'
+import { EnergyCard, PaletteItem } from '@/components/palette-item'
+import { EndOverlay } from '@/components/end-overlay'
 import { PauseOverlay } from '@/components/pause-overlay'
 import { StateView } from '@/components/state-view'
 import { WaveBanner, type BannerData } from '@/components/wave-banner'
@@ -30,7 +31,6 @@ import type { DailyLevel } from '@/src/game/level-types'
 import { TRAINING_LEVEL } from '@/src/game/levels'
 import type { GameEvent, GameState, RobotType } from '@/src/game/types'
 import {
-  tokenText,
   boardA11yLabel,
   defeatTip,
   actionFailureText,
@@ -40,6 +40,10 @@ import {
   newAlienDamageSteps,
   newLaserLocks,
   placementHint,
+  dominantWaveAlien,
+  waveBannerMeta,
+  toastStyle,
+  type ToastTone,
   type LevelLabels,
   type TokenLabel,
 } from '@/src/game/view'
@@ -187,7 +191,7 @@ function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void })
     haptic.tap()
     setSelected(r)
   }, [])
-  const [toast, setToast] = useState<string | null>(setup.notice)
+  const [toast, setToast] = useState<{ text: string; tone: ToastTone } | null>(setup.notice ? { text: setup.notice, tone: 'info' } : null)
   const [banner, setBanner] = useState<BannerData | null>(null)
   const selectedRef = useRef<RobotType>('generator')
   const bannerId = useRef(0)
@@ -255,7 +259,8 @@ function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void })
   }, [])
 
   const showToast = useCallback(
-    (t: string) => {
+    (text: string, tone: ToastTone = 'info') => {
+      const t = { text, tone }
       setToast(t)
       later(() => setToast((cur) => (cur === t ? null : cur)), G.toastMs)
     },
@@ -348,11 +353,14 @@ function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void })
               triggerCamera('wave', now, focus.x, focus.y)
             }
             const l = labels.waves[e.wave - 1]
-            showBanner({
-              title: 'VAGUE ' + e.wave + '/' + e.totalWaves,
-              token: l ? tokenText(l) : undefined,
-              down: l?.down,
-            })
+            showBanner(
+              waveBannerMeta({
+                wave: e.wave,
+                totalWaves: e.totalWaves,
+                alien: dominantWaveAlien(stateRef.current?.level.waves[e.wave - 1]?.aliens),
+                label: l,
+              }),
+            )
             break
           }
           case 'bossSpawned':
@@ -364,12 +372,7 @@ function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void })
               projectPoint(layoutRef.current, layoutRef.current.cols + 0.3, e.lane + 0.5, focus)
               triggerCamera('boss', now, focus.x, focus.y)
             }
-            showBanner({
-              title: 'RUG MOTHERSHIP',
-              token: labels.boss ? tokenText(labels.boss) : undefined,
-              down: labels.boss?.down,
-              boss: true,
-            })
+            showBanner(waveBannerMeta({ wave: 0, totalWaves: 0, alien: null, boss: true, label: labels.boss }))
             // Le Cockpit se lance automatiquement à l'arrivée du boss s'il n'a pas encore été utilisé.
             later(openCockpit, 900)
             break
@@ -470,7 +473,7 @@ function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void })
         if (waveCleared(h) && h.wave !== clearedToasted) {
           clearedToasted = h.wave
           triggerWaveClear(now)
-          showToastRef.current(`Vague ${h.wave} repoussée ! Renforce ta défense.`)
+          showToastRef.current(`Vague ${h.wave} repoussée ! Renforce ta défense.`, 'success')
         }
       }
       raf = requestAnimationFrame(frame)
@@ -496,7 +499,7 @@ function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void })
   // message de démarrage (données indisponibles / périmées) : masqué après quelques secondes
   useEffect(() => {
     if (!setup.notice) return
-    const t = setTimeout(() => setToast((cur) => (cur === setup.notice ? null : cur)), G.bannerMs * 2)
+    const t = setTimeout(() => setToast((cur) => (cur && cur.text === setup.notice ? null : cur)), G.bannerMs * 2)
     return () => clearTimeout(t)
   }, [setup.notice])
 
@@ -569,7 +572,7 @@ function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void })
     if (robotAt(s, cell.lane, cell.col)) {
       haptic.denied()
       registerCellDenied(cell.lane, cell.col, now)
-      showToast(actionFailureText('occupied'))
+      showToast(actionFailureText('occupied'), 'deny')
       return
     }
     const r = placeRobot(s, selected, cell.lane, cell.col)
@@ -581,7 +584,7 @@ function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void })
       registerCellDenied(cell.lane, cell.col, now)
       triggerDenyFeedback(selected, r.reason)
       const deficit = r.reason === 'energy' ? energyDeficit(s.energy, GAME_CONFIG.robots[selected].cost) : 0
-      showToast(deficit > 0 ? `${actionFailureText('energy')} (manque ${deficit} ⚡)` : actionFailureText(r.reason))
+      showToast(deficit > 0 ? `${actionFailureText('energy')} (manque ${deficit} ⚡)` : actionFailureText(r.reason), 'deny')
     }
   }
 
@@ -598,9 +601,9 @@ function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void })
       stateRef.current = r.state
       handleEvents(r.events, performance.now())
       const ev = r.events[0]
-      if (ev?.type === 'recycled') showToast(`Recyclé : +${ev.refund} ⚡`)
+      if (ev?.type === 'recycled') showToast(`Recyclé : +${ev.refund} ⚡`, 'success')
     } else {
-      showToast(actionFailureText(r.reason))
+      showToast(actionFailureText(r.reason), 'deny')
     }
   }
 
@@ -637,11 +640,12 @@ function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void })
       if (s) stateRef.current = applyCockpitResult(s, res)
       cockpitOpenRef.current = false
       setCockpitOpen(false)
-      showToast(`Cockpit : +${res.points} pts · -${res.energyPenalty} ⚡`)
+      showToast(`Cockpit : +${res.points} pts · -${res.energyPenalty} ⚡`, 'success')
     },
     [showToast],
   )
 
+  const levelTitle = setup.mode === 'daily' ? `Niveau du jour ${setup.daily?.date ?? 'n/d'}` : 'Entraînement'
   const cleared = waveCleared(hud)
   const waveIdx = cleared ? -1 : hud.wave - 1
   const waveLabel: TokenLabel | null = waveIdx >= 0 ? (labels.waves[waveIdx] ?? null) : null
@@ -652,7 +656,7 @@ function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void })
       {/* barre du haut */}
       <GameTopBar
         hud={hud}
-        levelTitle={setup.mode === 'daily' ? `Niveau du jour ${setup.daily?.date ?? 'n/d'}` : 'Entraînement'}
+        levelTitle={levelTitle}
         waveLabel={waveLabel}
         waveAlien={waveAlien}
         cockpitOpen={cockpitOpen}
@@ -665,22 +669,7 @@ function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void })
       <View style={styles.body}>
         {/* palette */}
         <View style={styles.hud}>
-          <Animated.View style={[styles.energyWrap, { transform: [{ translateX: energyShake }] }]}>
-            <Animated.View
-              pointerEvents="none"
-              style={[
-                StyleSheet.absoluteFill,
-                {
-                  backgroundColor: themeColor('danger', getSettings().colorblind),
-                  borderRadius: sizes.radius,
-                  opacity: energyFlash.interpolate({ inputRange: [0, 1], outputRange: [0, G.paletteDenyFlashAlpha] }),
-                },
-              ]}
-            />
-            <Text style={styles.energy} accessibilityLabel={'Énergie ' + hud.energy}>
-              ⚡ {hud.energy}
-            </Text>
-          </Animated.View>
+          <EnergyCard energy={hud.energy} shake={energyShake} flash={energyFlash} />
           {ROBOTS.map((r) => (
             <PaletteItem
               key={r}
@@ -727,7 +716,10 @@ function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void })
           <PictureCanvas sinkRef={sink} style={StyleSheet.absoluteFill} />
           <WaveBanner banner={banner} />
           {hud.hint && !cockpitOpen ? (
-            <View pointerEvents="none" style={styles.hint}>
+            <View pointerEvents="none" style={[styles.hint, { borderColor: themeColor('accent', getSettings().colorblind) }]}>
+              <View style={[styles.hintBadge, { backgroundColor: themeColor('accent', getSettings().colorblind) }]}>
+                <Text style={styles.hintBadgeText}>ASTUCE</Text>
+              </View>
               <Text style={[styles.hintTitle, { fontSize: scaledFont(sizes.font.sm, getSettings().textSize) }]}>
                 Touche une case de la grille pour poser le robot choisi
               </Text>
@@ -738,23 +730,25 @@ function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void })
           ) : null}
           {toast ? (
             <View pointerEvents="none" style={styles.toast}>
-              <Text style={[styles.toastText, { fontSize: scaledFont(sizes.font.sm, getSettings().textSize) }]}>
-                {toast}
-              </Text>
+              <View
+                accessibilityRole="alert"
+                style={[styles.toastPill, { borderColor: themeColor(toastStyle(toast.tone).colorKey, getSettings().colorblind) }]}
+              >
+                <Text style={[styles.toastIcon, { color: themeColor(toastStyle(toast.tone).colorKey, getSettings().colorblind) }]}>
+                  {toastStyle(toast.tone).icon}
+                </Text>
+                <Text style={[styles.toastText, { fontSize: scaledFont(sizes.font.sm, getSettings().textSize) }]}>
+                  {toast.text}
+                </Text>
+              </View>
             </View>
           ) : null}
-          {hud.status !== 'playing' ? (
-            <View pointerEvents="none" style={styles.overlay}>
-              <Text style={[styles.bigText, { color: hud.status === 'victory' ? colors.accent : themeColor('danger', getSettings().colorblind) }]}>
-                {hud.status === 'victory' ? 'VICTOIRE !' : 'PERCÉ !'}
-              </Text>
-            </View>
-          ) : null}
+          {hud.status !== 'playing' ? <EndOverlay hud={hud} /> : null}
         </Pressable>
       </View>
 
       {hud.paused && hud.status === 'playing' && !cockpitOpen ? (
-        <PauseOverlay hud={hud} onResume={togglePause} onRestart={onRestart} onQuit={quit} />
+        <PauseOverlay hud={hud} levelTitle={levelTitle} onResume={togglePause} onRestart={onRestart} onQuit={quit} />
       ) : null}
 
       {cockpitOpen ? (
@@ -777,8 +771,6 @@ const styles = StyleSheet.create({
   dimSmall: { color: colors.textDim, fontSize: sizes.font.xs },
   body: { flex: 1, flexDirection: 'row' },
   hud: { width: G.hudWidth, paddingHorizontal: sizes.gap, gap: sizes.gap / 2 },
-  energyWrap: { borderRadius: sizes.radius, overflow: 'hidden', paddingHorizontal: space.xs },
-  energy: { color: colors.generator, fontFamily: fonts.pixel, fontSize: sizes.pixel.md, paddingVertical: space.xs },
   hudHelp: { color: colors.textDim, fontSize: G.hudHelpFont },
   hudFooter: { marginTop: 'auto', gap: sizes.gap / 2, paddingBottom: sizes.gap / 2 },
   canvasWrap: { flex: 1 },
@@ -799,26 +791,19 @@ const styles = StyleSheet.create({
   hintTitle: { color: colors.accent, fontSize: sizes.font.sm, fontWeight: '700', textAlign: 'center' },
   hintText: { color: colors.text, fontSize: sizes.font.sm, textAlign: 'center' },
   toast: { position: 'absolute', bottom: sizes.gap, left: 0, right: 0, alignItems: 'center' },
-  toastText: {
-    color: colors.text,
-    fontSize: sizes.font.sm,
+  toastPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    maxWidth: '90%',
     backgroundColor: colors.overlay,
+    borderWidth: sizes.border,
+    borderRadius: 999,
     paddingHorizontal: sizes.pad,
     paddingVertical: sizes.gap / 2,
-    borderRadius: sizes.radius,
   },
-  overlay: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: colors.overlay,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: sizes.pad,
-  },
-  bigText: {
-    color: colors.text,
-    fontFamily: fonts.pixel,
-    fontSize: sizes.pixel.xl,
-    letterSpacing: 2,
-    textAlign: 'center',
-  },
+  toastIcon: { fontSize: sizes.font.sm, fontWeight: '700' },
+  toastText: { color: colors.text, fontSize: sizes.font.sm, fontWeight: '600', flexShrink: 1 },
+  hintBadge: { borderRadius: sizes.radius / 2, paddingHorizontal: space.sm, paddingVertical: 2 },
+  hintBadgeText: { fontFamily: fonts.pixel, fontSize: sizes.pixel.sm, color: colors.buttonText, letterSpacing: 1 },
 })

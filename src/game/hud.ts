@@ -16,6 +16,7 @@ export interface Hud {
   status: GameState['status']
   cooldown: Record<RobotType, number> // dixièmes de seconde restants
   cockpitReady: boolean
+  cockpitUsed: boolean
   bossOnField: boolean
   /** Aucun robot posé : on affiche l'aide du premier placement. */
   hint: boolean
@@ -64,6 +65,7 @@ export function snapshot(s: GameState, cockpitUsed: boolean, speedUsed: boolean)
     status: s.status,
     cooldown: { generator: cd(s, 'generator'), laser: cd(s, 'laser'), shield: cd(s, 'shield') },
     cockpitReady: cockpitAvailable(s, cockpitUsed),
+    cockpitUsed,
     bossOnField: hasBoss(s),
     hint: needsPlacementHint(s),
     speedPulse: speedButtonPulse(s, speedUsed),
@@ -85,6 +87,7 @@ export function hudKey(h: Hud): string {
     h.cooldown.laser,
     h.cooldown.shield,
     h.cockpitReady,
+    h.cockpitUsed,
     h.bossOnField,
     h.hint,
     h.speedPulse,
@@ -122,6 +125,8 @@ export function hudKeyFor(s: GameState, cockpitUsed: boolean, speedUsed: boolean
     cd(s, 'shield') +
     '|' +
     cockpitAvailable(s, cockpitUsed) +
+    '|' +
+    cockpitUsed +
     '|' +
     hasBoss(s) +
     '|' +
@@ -172,4 +177,174 @@ export function energyDeficit(energy: number, cost: number): number {
   if (!Number.isFinite(cost) || cost <= 0) return 0
   const cur = Number.isFinite(energy) && energy > 0 ? energy : 0
   return Math.max(0, Math.ceil(cost - cur))
+}
+
+/** Progression 0..1 des vagues lancées (barre de progression du HUD et de la pause, affichage seul). */
+export function waveProgress(h: Pick<Hud, 'wave' | 'totalWaves'>): number {
+  if (!Number.isFinite(h.totalWaves) || h.totalWaves <= 0) return 0
+  if (!Number.isFinite(h.wave) || h.wave <= 0) return 0
+  return Math.min(1, h.wave / h.totalWaves)
+}
+
+export interface PauseStat {
+  id: 'wave' | 'score' | 'kills' | 'energy'
+  label: string
+  value: string
+  tone: 'accent' | 'gold' | 'danger' | 'generator'
+}
+
+/** Cartes statistiques affichées sur l'écran de pause (lecture seule, aucun impact sur le score). */
+export function pauseStats(h: Pick<Hud, 'wave' | 'totalWaves' | 'score' | 'kills' | 'energy'>): PauseStat[] {
+  return [
+    { id: 'wave', label: 'VAGUE', value: h.wave === 0 ? 'Prép.' : `${h.wave}/${h.totalWaves}`, tone: 'accent' },
+    { id: 'score', label: 'SCORE', value: String(h.score), tone: 'gold' },
+    { id: 'kills', label: 'ÉLIMINÉS', value: String(h.kills), tone: 'danger' },
+    { id: 'energy', label: 'ÉNERGIE', value: `⚡ ${h.energy}`, tone: 'generator' },
+  ]
+}
+
+export interface TopBarAlienBadge {
+  /** Forme géométrique (même convention que WaveBanner, lisible sans couleur pour daltoniens). */
+  shape: '●' | '■' | '▲' | '◆'
+  name: string
+  colorKey: 'fast' | 'tank' | 'flyer' | 'boss'
+}
+
+/** Pastille alien (forme + nom + couleur thème) pour la barre du haut. null si absent/inconnu. Affichage seul. */
+export function alienBadge(type: string | null | undefined): TopBarAlienBadge | null {
+  switch (type) {
+    case 'rapide':
+    case 'fast':
+      return { shape: '●', name: 'Rapide', colorKey: 'fast' }
+    case 'tank':
+      return { shape: '■', name: 'Tank', colorKey: 'tank' }
+    case 'volant':
+    case 'flyer':
+      return { shape: '▲', name: 'Volant', colorKey: 'flyer' }
+    case 'boss':
+      return { shape: '◆', name: 'Boss', colorKey: 'boss' }
+    default:
+      return null
+  }
+}
+
+export interface CockpitButtonInfo {
+  title: string
+  accessibilityLabel: string
+}
+
+/** Libellé et étiquette TalkBack exacts du bouton Cockpit selon son état. Affichage seul. */
+export function cockpitButtonInfo(input: { ready: boolean; open: boolean; used: boolean }): CockpitButtonInfo {
+  if (input.open) {
+    return { title: 'COCKPIT', accessibilityLabel: 'Cockpit : mini-jeu de tir en cours' }
+  }
+  if (input.ready) {
+    return { title: 'COCKPIT', accessibilityLabel: 'Cockpit : mini-jeu de tir prêt, toucher pour lancer' }
+  }
+  if (input.used) {
+    return { title: 'COCKPIT ✓', accessibilityLabel: 'Cockpit : déjà utilisé pour cette partie' }
+  }
+  return {
+    title: 'COCKPIT',
+    accessibilityLabel: 'Cockpit : débloqué à la vague 2 ou à l’arrivée du boss',
+  }
+}
+
+/** Couleur d'accent de la jauge de vague et du badge dans la barre du haut. Affichage seul. */
+export function waveBarTone(h: WaveInfo & { bossOnField: boolean }): 'boss' | 'up' | 'accent' {
+  if (h.bossOnField) return 'boss'
+  if (waveCleared(h)) return 'up'
+  return 'accent'
+}
+
+export interface PaletteItemState {
+  status: 'ready' | 'poor' | 'cooldown'
+  deficit: number
+  progress: number
+  /** Ex. "-25" si l'énergie manque, sinon null. */
+  deficitLabel: string | null
+  /** Ex. "1.5s" pendant la recharge, sinon null. */
+  cooldownLabel: string | null
+}
+
+/** État visuel d'une carte de la palette (prêt, énergie manquante, recharge). Affichage seul. */
+export function paletteItemState(input: { energy: number; cost: number; cooldown: number }): PaletteItemState {
+  const deficit = energyDeficit(input.energy, input.cost)
+  const poor = deficit > 0
+  const progress = poor ? energyProgress(input.energy, input.cost) : 1
+  const onCooldown = Number.isFinite(input.cooldown) && input.cooldown > 0
+  const status = onCooldown ? 'cooldown' : poor ? 'poor' : 'ready'
+  return {
+    status,
+    deficit,
+    progress,
+    deficitLabel: poor ? `-${deficit}` : null,
+    cooldownLabel: onCooldown ? `${(input.cooldown / 10).toFixed(1)}s` : null,
+  }
+}
+
+export interface EnergyBarInfo {
+  /** Vrai quand aucun des 3 robots n'est achetable avec l'énergie actuelle. */
+  low: boolean
+  affordable: Record<RobotType, boolean>
+  affordableCount: number
+  minCost: number
+  /** 0..1 : progression vers le robot le moins cher quand low, sinon 1. */
+  progressToNext: number
+}
+
+/** Résumé visuel du bloc énergie de la palette (pastilles d'accès et jauge). Affichage seul. */
+export function energyBarInfo(energy: number, cfg: GameConfig = GAME_CONFIG): EnergyBarInfo {
+  const cur = Number.isFinite(energy) && energy > 0 ? energy : 0
+  const affordable: Record<RobotType, boolean> = {
+    generator: cur >= cfg.robots.generator.cost,
+    laser: cur >= cfg.robots.laser.cost,
+    shield: cur >= cfg.robots.shield.cost,
+  }
+  const affordableCount = PALETTE.filter((r) => affordable[r]).length
+  const minCost = Math.min(cfg.robots.generator.cost, cfg.robots.laser.cost, cfg.robots.shield.cost)
+  const low = affordableCount === 0
+  return {
+    low,
+    affordable,
+    affordableCount,
+    minCost,
+    progressToNext: low ? energyProgress(cur, minCost) : 1,
+  }
+}
+
+export interface EndOverlayInfo {
+  title: 'VICTOIRE !' | 'PERCÉ !'
+  badge: '★ VICTOIRE' | '✕ DÉFAITE'
+  subtitle: string
+  meta: string
+  tone: 'accent' | 'danger'
+  accessibilityLabel: string
+}
+
+/** Carte de transition affichée sur la grille juste avant l'écran de résultats (null en cours de partie). Affichage seul. */
+export function endOverlayInfo(
+  h: Pick<Hud, 'status' | 'wave' | 'totalWaves' | 'score' | 'kills'>,
+): EndOverlayInfo | null {
+  if (h.status === 'playing') return null
+  const victory = h.status === 'victory'
+  const title = victory ? 'VICTOIRE !' : 'PERCÉ !'
+  const badge = victory ? '★ VICTOIRE' : '✕ DÉFAITE'
+  const subtitle = victory ? 'Toutes les vagues repoussées' : 'Un alien a percé la base'
+  const meta = `Vagues ${h.wave}/${h.totalWaves} · ${h.score} PTS · ${h.kills} élim.`
+  return {
+    title,
+    badge,
+    subtitle,
+    meta,
+    tone: victory ? 'accent' : 'danger',
+    accessibilityLabel: `${title} ${subtitle}. ${meta}`,
+  }
+}
+
+/** Fraction 0..1 des vagues atteintes sur l'écran de résultats (affichage seul). */
+export function resultWaveRatio(waves: number, totalWaves: number): number {
+  if (!Number.isFinite(totalWaves) || totalWaves <= 0) return 0
+  if (!Number.isFinite(waves) || waves <= 0) return 0
+  return Math.min(1, waves / totalWaves)
 }
