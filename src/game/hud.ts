@@ -16,6 +16,7 @@ export interface Hud {
   status: GameState['status']
   cooldown: Record<RobotType, number> // dixièmes de seconde restants
   cockpitReady: boolean
+  cockpitUsed: boolean
   bossOnField: boolean
   /** Aucun robot posé : on affiche l'aide du premier placement. */
   hint: boolean
@@ -64,6 +65,7 @@ export function snapshot(s: GameState, cockpitUsed: boolean, speedUsed: boolean)
     status: s.status,
     cooldown: { generator: cd(s, 'generator'), laser: cd(s, 'laser'), shield: cd(s, 'shield') },
     cockpitReady: cockpitAvailable(s, cockpitUsed),
+    cockpitUsed,
     bossOnField: hasBoss(s),
     hint: needsPlacementHint(s),
     speedPulse: speedButtonPulse(s, speedUsed),
@@ -85,6 +87,7 @@ export function hudKey(h: Hud): string {
     h.cooldown.laser,
     h.cooldown.shield,
     h.cockpitReady,
+    h.cockpitUsed,
     h.bossOnField,
     h.hint,
     h.speedPulse,
@@ -122,6 +125,8 @@ export function hudKeyFor(s: GameState, cockpitUsed: boolean, speedUsed: boolean
     cd(s, 'shield') +
     '|' +
     cockpitAvailable(s, cockpitUsed) +
+    '|' +
+    cockpitUsed +
     '|' +
     hasBoss(s) +
     '|' +
@@ -174,7 +179,7 @@ export function energyDeficit(energy: number, cost: number): number {
   return Math.max(0, Math.ceil(cost - cur))
 }
 
-/** Progression 0..1 des vagues lancées (barre de progression de l'écran de pause, affichage seul). */
+/** Progression 0..1 des vagues lancées (barre de progression du HUD et de la pause, affichage seul). */
 export function waveProgress(h: Pick<Hud, 'wave' | 'totalWaves'>): number {
   if (!Number.isFinite(h.totalWaves) || h.totalWaves <= 0) return 0
   if (!Number.isFinite(h.wave) || h.wave <= 0) return 0
@@ -196,4 +201,58 @@ export function pauseStats(h: Pick<Hud, 'wave' | 'totalWaves' | 'score' | 'kills
     { id: 'kills', label: 'ÉLIMINÉS', value: String(h.kills), tone: 'danger' },
     { id: 'energy', label: 'ÉNERGIE', value: `⚡ ${h.energy}`, tone: 'generator' },
   ]
+}
+
+export interface TopBarAlienBadge {
+  /** Forme géométrique (même convention que WaveBanner, lisible sans couleur pour daltoniens). */
+  shape: '●' | '■' | '▲' | '◆'
+  name: string
+  colorKey: 'fast' | 'tank' | 'flyer' | 'boss'
+}
+
+/** Pastille alien (forme + nom + couleur thème) pour la barre du haut. null si absent/inconnu. Affichage seul. */
+export function alienBadge(type: string | null | undefined): TopBarAlienBadge | null {
+  switch (type) {
+    case 'rapide':
+    case 'fast':
+      return { shape: '●', name: 'Rapide', colorKey: 'fast' }
+    case 'tank':
+      return { shape: '■', name: 'Tank', colorKey: 'tank' }
+    case 'volant':
+    case 'flyer':
+      return { shape: '▲', name: 'Volant', colorKey: 'flyer' }
+    case 'boss':
+      return { shape: '◆', name: 'Boss', colorKey: 'boss' }
+    default:
+      return null
+  }
+}
+
+export interface CockpitButtonInfo {
+  title: string
+  accessibilityLabel: string
+}
+
+/** Libellé et étiquette TalkBack exacts du bouton Cockpit selon son état. Affichage seul. */
+export function cockpitButtonInfo(input: { ready: boolean; open: boolean; used: boolean }): CockpitButtonInfo {
+  if (input.open) {
+    return { title: 'COCKPIT', accessibilityLabel: 'Cockpit : mini-jeu de tir en cours' }
+  }
+  if (input.ready) {
+    return { title: 'COCKPIT', accessibilityLabel: 'Cockpit : mini-jeu de tir prêt, toucher pour lancer' }
+  }
+  if (input.used) {
+    return { title: 'COCKPIT ✓', accessibilityLabel: 'Cockpit : déjà utilisé pour cette partie' }
+  }
+  return {
+    title: 'COCKPIT',
+    accessibilityLabel: 'Cockpit : débloqué à la vague 2 ou à l’arrivée du boss',
+  }
+}
+
+/** Couleur d'accent de la jauge de vague et du badge dans la barre du haut. Affichage seul. */
+export function waveBarTone(h: WaveInfo & { bossOnField: boolean }): 'boss' | 'up' | 'accent' {
+  if (h.bossOnField) return 'boss'
+  if (waveCleared(h)) return 'up'
+  return 'accent'
 }

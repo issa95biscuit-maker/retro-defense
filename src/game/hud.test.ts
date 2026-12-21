@@ -13,6 +13,9 @@ import {
   waveProgress,
   readyRobots,
   snapshot,
+  alienBadge,
+  cockpitButtonInfo,
+  waveBarTone,
   waveCleared,
   waveTitle,
   type Hud,
@@ -168,5 +171,44 @@ describe('waveProgress / pauseStats', () => {
       ['kills', '19'],
       ['energy', '⚡ 75'],
     ])
+  })
+})
+
+describe('alienBadge / cockpitButtonInfo / waveBarTone', () => {
+  it('retourne la pastille daltonien-safe pour chaque type d alien (proxy et moteur) et null si absent', () => {
+    expect(alienBadge('rapide')).toEqual({ shape: '●', name: 'Rapide', colorKey: 'fast' })
+    expect(alienBadge('fast')).toEqual({ shape: '●', name: 'Rapide', colorKey: 'fast' })
+    expect(alienBadge('tank')).toEqual({ shape: '■', name: 'Tank', colorKey: 'tank' })
+    expect(alienBadge('volant')).toEqual({ shape: '▲', name: 'Volant', colorKey: 'flyer' })
+    expect(alienBadge('flyer')).toEqual({ shape: '▲', name: 'Volant', colorKey: 'flyer' })
+    expect(alienBadge('boss')).toEqual({ shape: '◆', name: 'Boss', colorKey: 'boss' })
+    expect(alienBadge(undefined)).toBeNull()
+    expect(alienBadge('inconnu')).toBeNull()
+  })
+
+  it('reflète fidèlement l état du bouton Cockpit (verrouillé, prêt, en cours, utilisé)', () => {
+    expect(cockpitButtonInfo({ ready: false, open: false, used: false })).toEqual({
+      title: 'COCKPIT',
+      accessibilityLabel: 'Cockpit : débloqué à la vague 2 ou à l’arrivée du boss',
+    })
+    expect(cockpitButtonInfo({ ready: true, open: false, used: false })).toEqual({
+      title: 'COCKPIT',
+      accessibilityLabel: 'Cockpit : mini-jeu de tir prêt, toucher pour lancer',
+    })
+    expect(cockpitButtonInfo({ ready: true, open: true, used: false })).toEqual({
+      title: 'COCKPIT',
+      accessibilityLabel: 'Cockpit : mini-jeu de tir en cours',
+    })
+    expect(cockpitButtonInfo({ ready: false, open: false, used: true })).toEqual({
+      title: 'COCKPIT ✓',
+      accessibilityLabel: 'Cockpit : déjà utilisé pour cette partie',
+    })
+  })
+
+  it('choisit le ton de la jauge de vague (boss > vague repoussée > normal)', () => {
+    const base = { wave: 2, totalWaves: 5, aliensLeft: 3, status: 'playing' as const, nextWaveSec: 10, bossOnField: false }
+    expect(waveBarTone(base)).toBe('accent')
+    expect(waveBarTone({ ...base, aliensLeft: 0 })).toBe('up')
+    expect(waveBarTone({ ...base, aliensLeft: 0, bossOnField: true })).toBe('boss')
   })
 })
