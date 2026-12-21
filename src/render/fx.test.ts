@@ -50,6 +50,7 @@ import {
   registerCellDenied,
   registerKill,
   registerRecycled,
+  registerVictory,
   resetFx,
   rings,
   setFxQuality,
@@ -64,8 +65,17 @@ import {
   trackedCount,
   triggerBossSpawn,
   triggerShake,
+  triggerWaveClear,
   triggerWavePulse,
   updateBossBar,
+  victoryBorderAlpha,
+  victoryFlashAlpha,
+  victoryFx,
+  victoryProgress,
+  victoryWaveProgress,
+  waveClear,
+  waveClearProgress,
+  waveClearSweepX,
 } from './fx'
 
 const F = sizes.game.fx
@@ -641,5 +651,66 @@ describe('transition de vague & arrivée du Boss (visuel seul)', () => {
     expect(draw).toContain('drawBossSpawnAlert(canvas, v, now)')
     expect(game).toContain('triggerWavePulse(now)')
     expect(game).toContain('triggerBossSpawn(')
+  })
+})
+
+describe('fin de vague repoussée & célébration de Victoire (visuel seul)', () => {
+  beforeEach(() => resetFx())
+
+  it('balaie la grille de gauche à droite sur waveClearMs puis se désactive', () => {
+    expect(waveClearProgress(1000)).toBe(-1)
+    triggerWaveClear(1000)
+    expect(waveClear.active).toBe(true)
+    expect(waveClearProgress(1000)).toBeCloseTo(0, 5)
+    expect(waveClearSweepX(0, 9.5)).toBeCloseTo(0, 5)
+    const mid = waveClearProgress(1000 + F.waveClearMs / 2)
+    expect(mid).toBeCloseTo(0.5, 5)
+    expect(waveClearSweepX(mid, 9.5)).toBeCloseTo(9.5 * 0.75, 5)
+    expect(waveClearSweepX(1, 9.5)).toBeCloseTo(9.5, 5)
+    expect(waveClearProgress(1000 + F.waveClearMs)).toBe(-1)
+    expect(waveClear.active).toBe(false)
+  })
+
+  it('déclenche la célébration de Victoire (ondes échelonnées, flash doré, cadre pulsé, anneaux) et se réinitialise', () => {
+    expect(victoryProgress(2000)).toBe(-1)
+    expect(victoryFlashAlpha(2000)).toBe(0)
+    expect(victoryBorderAlpha(2000)).toBe(0)
+
+    registerVictory(2000, 9, 5)
+    expect(victoryFx).toEqual({ active: true, start: 2000, cx: 4.5, cy: 2.5 })
+    expect(victoryProgress(2000)).toBeCloseTo(0, 5)
+    expect(victoryFlashAlpha(2000)).toBeCloseTo(F.victoryFlashAlpha, 5)
+    expect(victoryFlashAlpha(2000 + F.victoryFlashMs / 2)).toBeCloseTo(F.victoryFlashAlpha * 0.25, 5)
+    expect(victoryFlashAlpha(2000 + F.victoryFlashMs)).toBe(0)
+
+    expect(victoryWaveProgress(2000, 0)).toBeCloseTo(0, 5)
+    expect(victoryWaveProgress(2000, 1)).toBe(-1)
+    const t1 = 2000 + F.victoryWaveStepMs + 10
+    expect(victoryWaveProgress(t1, 0)).toBeGreaterThan(victoryWaveProgress(t1, 1))
+    expect(victoryWaveProgress(t1, 1)).toBeGreaterThan(0)
+    expect(victoryWaveProgress(t1, -1)).toBe(-1)
+    expect(victoryWaveProgress(t1, F.victoryWaveCount)).toBe(-1)
+
+    const border = victoryBorderAlpha(2000 + F.victoryFxMs * 0.25)
+    expect(border).toBeGreaterThan(0)
+    expect(border).toBeLessThanOrEqual(F.victoryBorderAlpha)
+    expect(victoryBorderAlpha(2000 + F.victoryFxMs)).toBe(0)
+    expect(rings.filter((r) => r.active).length).toBeGreaterThanOrEqual(2)
+
+    resetFx()
+    expect(waveClear.active).toBe(false)
+    expect(victoryFx.active).toBe(false)
+    expect(victoryFlashAlpha(2000)).toBe(0)
+    expect(victoryBorderAlpha(2000)).toBe(0)
+  })
+
+  it('est branché dans drawGame.ts et app/game.tsx sans toucher au score ni au moteur', () => {
+    const draw = fs.readFileSync(path.join(__dirname, 'drawGame.ts'), 'utf8')
+    const game = fs.readFileSync(path.join(__dirname, '..', '..', 'app', 'game.tsx'), 'utf8')
+    expect(draw).toContain('drawWaveClear(canvas, v, now, k)')
+    expect(draw).toContain('drawVictoryFx(canvas, v, now, hi)')
+    expect(draw).toContain('drawVictoryFrame(canvas, v, now)')
+    expect(draw).toContain('victoryFlashAlpha(now)')
+    expect(game).toContain('triggerWaveClear(now)')
   })
 })

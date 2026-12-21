@@ -257,6 +257,12 @@ export function registerRecycled(now: number, col: number, lane: number, refund:
 }
 
 export function registerVictory(now: number, cols: number, lanes: number): void {
+  victoryFx.active = true
+  victoryFx.start = now
+  victoryFx.cx = cols / 2
+  victoryFx.cy = lanes / 2
+  spawnRing(cols * 0.35, lanes * 0.5, now, 'accent', true)
+  spawnRing(cols * 0.65, lanes * 0.5, now, 'gold', true)
   const keys: ColorKey[] = ['accent', 'magenta', 'gold', 'shield']
   for (let i = 0; i < 6; i++) {
     spawnParticles(
@@ -723,6 +729,72 @@ export function bossSpawnBorderAlpha(now: number): number {
   return F.bossSpawnBorderAlpha * (1 - prog) * pulse
 }
 
+// ------------------------------------------------------------------ fin de vague repoussée & célébration de Victoire (visuel seul)
+
+export const waveClear = { active: false, start: -1e9 }
+
+/** Déclenche le balayage défensif (gauche → droite) lorsqu'une vague est repoussée (visuel seul). */
+export function triggerWaveClear(now: number): void {
+  waveClear.active = true
+  waveClear.start = now
+}
+
+/** Avancement 0..1 du balayage de vague repoussée, ou -1 si terminé/inactif. */
+export function waveClearProgress(now: number): number {
+  if (!waveClear.active) return -1
+  const t = (now - waveClear.start) / F.waveClearMs
+  if (t < 0 || t >= 1) {
+    if (t >= 1) waveClear.active = false
+    return -1
+  }
+  return t
+}
+
+/** Position X (en cases) du front défensif, parcourant le plateau de la base (0) vers la droite (span). */
+export function waveClearSweepX(progress: number, span: number): number {
+  const clamped = progress <= 0 ? 0 : progress >= 1 ? 1 : progress
+  const eased = 1 - (1 - clamped) * (1 - clamped)
+  return span * eased
+}
+
+export const victoryFx = { active: false, start: -1e9, cx: 4.5, cy: 2.5 }
+
+/** Avancement 0..1 de la célébration de Victoire, ou -1 si terminée/inactive. */
+export function victoryProgress(now: number): number {
+  if (!victoryFx.active) return -1
+  const t = (now - victoryFx.start) / F.victoryFxMs
+  if (t < 0 || t >= 1) {
+    if (t >= 1) victoryFx.active = false
+    return -1
+  }
+  return t
+}
+
+/** Avancement 0..1 de la i-ème onde de célébration de Victoire, ou -1 avant son départ / après sa fin. */
+export function victoryWaveProgress(now: number, waveIndex: number): number {
+  if (!victoryFx.active || waveIndex < 0 || waveIndex >= F.victoryWaveCount) return -1
+  const elapsed = now - (victoryFx.start + waveIndex * F.victoryWaveStepMs)
+  if (elapsed < 0 || elapsed >= F.victoryWaveDurationMs) return -1
+  return elapsed / F.victoryWaveDurationMs
+}
+
+/** Intensité 0..victoryFlashAlpha du bref flash doré au déclenchement de la Victoire (décroissance quadratique). */
+export function victoryFlashAlpha(now: number): number {
+  if (!victoryFx.active) return 0
+  const t = (now - victoryFx.start) / F.victoryFlashMs
+  if (t < 0 || t >= 1) return 0
+  const rem = 1 - t
+  return F.victoryFlashAlpha * rem * rem
+}
+
+/** Intensité 0..victoryBorderAlpha du cadre arcade pulsé en bord d'écran pendant la Victoire. */
+export function victoryBorderAlpha(now: number): number {
+  const prog = victoryProgress(now)
+  if (prog < 0) return 0
+  const pulse = 0.45 + 0.55 * Math.abs(Math.sin(prog * Math.PI * 2.5))
+  return F.victoryBorderAlpha * (1 - prog * 0.45) * pulse
+}
+
 // ------------------------------------------------------------------ remise à zéro (nouvelle partie)
 
 export function resetFx(): void {
@@ -751,5 +823,9 @@ export function resetFx(): void {
   wavePulse.start = -1e9
   bossSpawn.active = false
   bossSpawn.start = -1e9
+  waveClear.active = false
+  waveClear.start = -1e9
+  victoryFx.active = false
+  victoryFx.start = -1e9
   particleCursor = 0
 }

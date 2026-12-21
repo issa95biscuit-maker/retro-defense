@@ -63,6 +63,7 @@ import {
   streak,
   triggerBossSpawn,
   triggerShake,
+  triggerWaveClear,
   triggerWavePulse,
 } from '@/src/render/fx'
 import { playSfx, startMusic, stopMusic } from '@/src/audio/sound'
@@ -467,6 +468,7 @@ function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void })
         // vague repoussée : petit message une seule fois, pendant le calme avant la suivante (affichage seulement)
         if (waveCleared(h) && h.wave !== clearedToasted) {
           clearedToasted = h.wave
+          triggerWaveClear(now)
           showToastRef.current(`Vague ${h.wave} repoussée ! Renforce ta défense.`)
         }
       }

@@ -43,6 +43,13 @@ import {
   shieldWearStage,
   trackedHeat,
   updateLaserHeat,
+  victoryBorderAlpha,
+  victoryFlashAlpha,
+  victoryFx,
+  victoryProgress,
+  victoryWaveProgress,
+  waveClearProgress,
+  waveClearSweepX,
   wavePulseProgress,
   wavePulseSweepX,
   particleAt,
@@ -186,7 +193,12 @@ export function drawGame(canvas: SkCanvas, s: GameState, v: BoardView, now: numb
   if (bossFlash > 0) {
     fillShape(canvas, getShapes().unitRect, 0, 0, v.width, v.height, 'hitFlash', bossFlash)
   }
+  const vicFlash = victoryFlashAlpha(now)
+  if (vicFlash > 0) {
+    fillShape(canvas, getShapes().unitRect, 0, 0, v.width, v.height, 'gold', vicFlash)
+  }
   drawBossSpawnAlert(canvas, v, now)
+  drawVictoryFrame(canvas, v, now)
 
   drawBossBar(canvas, s, v, now, opts.bossLabel)
   drawCombo(canvas, v, now)
@@ -278,6 +290,7 @@ function drawFloor(canvas: SkCanvas, s: GameState, v: BoardView, now: number, se
   setPaint(p.line, 'baseLine', pulse)
   canvas.drawLine(0, 0, 0, v.lanes, p.line)
   if (s.status === 'playing') drawWavePulse(canvas, v, now, k)
+  if (s.status === 'playing') drawWaveClear(canvas, v, now, k)
   if (s.status === 'playing') drawBossSpawnFloor(canvas, v, now, k)
   if (s.status === 'playing') drawArrivalWarnings(canvas, s, v, now, k)
   if (s.status === 'playing') drawBaseThreats(canvas, s, v, now, k)
@@ -313,6 +326,38 @@ function drawWavePulse(canvas: SkCanvas, v: BoardView, now: number, k: number): 
     const zone = Math.max(v.span - v.cols, 0.3)
     const za = (1 - prog / 0.45) * 0.32
     fillShape(canvas, sh.unitRect, v.cols, 0, zone, v.lanes, 'warn', za)
+  }
+}
+
+/** Balayage défensif gauche → droite lorsqu'une vague est repoussée + éclat de la ligne de base (visuel seul, sans allocation). */
+function drawWaveClear(canvas: SkCanvas, v: BoardView, now: number, k: number): void {
+  const prog = waveClearProgress(now)
+  if (prog < 0) return
+  const p = getPaints()
+  const sh = getShapes()
+  const frontX = waveClearSweepX(prog, v.span)
+  const fade = Math.sin(prog * Math.PI)
+  const bandX = Math.max(0, frontX - F.waveClearBandCells)
+  const bandW = Math.min(frontX, v.span) - bandX
+  if (bandW > 0.01) {
+    fillShape(canvas, sh.unitRect, bandX, 0, bandW, v.lanes, 'accent', F.waveClearAlpha * fade)
+  }
+  // ligne de front lumineuse (accent + cœur blanc lisible sans couleur)
+  p.line.setStrokeWidth(5.5 * k)
+  setPaint(p.line, 'accent', 0.42 * fade)
+  canvas.drawLine(frontX, 0, frontX, v.lanes, p.line)
+  p.line.setStrokeWidth(1.8 * k)
+  setPaint(p.line, 'hitFlash', 0.72 * fade)
+  canvas.drawLine(frontX, 0, frontX, v.lanes, p.line)
+  // éclat bref sur la ligne de base au moment où le secteur redevient calme
+  if (prog < 0.45) {
+    const ba = (1 - prog / 0.45) * 0.75
+    p.line.setStrokeWidth(G.baseLineWidth * 3.8 * k)
+    setPaint(p.line, 'accent', ba * 0.4)
+    canvas.drawLine(0, 0, 0, v.lanes, p.line)
+    p.line.setStrokeWidth(G.baseLineWidth * 1.4 * k)
+    setPaint(p.line, 'hitFlash', ba)
+    canvas.drawLine(0, 0, 0, v.lanes, p.line)
   }
 }
 
@@ -1017,11 +1062,74 @@ function drawBossSpawnAlert(canvas: SkCanvas, v: BoardView, now: number): void {
   fillShape(canvas, sh.unitRect, v.width - b, b, b, Math.max(0, v.height - b * 2), 'boss', a * 0.85)
 }
 
+/** Ondes de choc et rayons lumineux rotatifs au centre du plateau lors de la Victoire (visuel seul, 60 fps sans allocation). */
+function drawVictoryFx(canvas: SkCanvas, v: BoardView, now: number, hi: boolean): void {
+  const prog = victoryProgress(now)
+  if (prog < 0) return
+  const p = getPaints()
+  const sh = getShapes()
+  projectPoint(v, victoryFx.cx, victoryFx.cy, P)
+  const cs = P.s
+  const cy = P.y - V.standLift * cs
+
+  // 2 ondes de célébration échelonnées
+  for (let i = 0; i < F.victoryWaveCount; i++) {
+    const wp = victoryWaveProgress(now, i)
+    if (wp < 0) continue
+    const eased = 1 - (1 - wp) * (1 - wp)
+    const radius = cs * F.victoryWaveMaxRadius * (0.22 + 0.78 * eased) * (0.85 + i * 0.22)
+    const color = i === 0 ? 'accent' : 'gold'
+    const alpha = (1 - wp) * 0.85
+    canvas.save()
+    canvas.translate(P.x, cy)
+    canvas.scale(radius, radius * 0.5)
+    p.stroke.setStrokeWidth((G.strokeWidth * 2.2) / radius)
+    canvas.drawPath(sh.ring, setPaint(p.stroke, color, alpha))
+    canvas.restore()
+  }
+
+  // rayons lumineux rotatifs depuis le centre du plateau
+  const rayFade = prog < 0.15 ? prog / 0.15 : 1 - (prog - 0.15) / 0.85
+  if (rayFade > 0.02) {
+    const count = hi ? F.victoryRays : Math.ceil(F.victoryRays / 2)
+    const spin = prog * 0.9
+    const inner = cs * (0.25 + 0.35 * prog)
+    const outer = cs * F.victoryRayRadius * (0.55 + 0.45 * prog)
+    p.stroke.setStrokeWidth(G.strokeWidth * (hi ? 1.7 : 1.3))
+    for (let i = 0; i < count; i++) {
+      const ang = spin + (i / count) * TAU
+      const cos = Math.cos(ang)
+      const sin = Math.sin(ang) * 0.55
+      const color = i % 2 === 0 ? 'accent' : 'gold'
+      canvas.drawLine(
+        P.x + cos * inner,
+        cy + sin * inner,
+        P.x + cos * outer,
+        cy + sin * outer,
+        setPaint(p.stroke, color, rayFade * 0.65),
+      )
+    }
+  }
+}
+
+/** Cadre arcade pulsé en bord d'écran pendant la célébration de Victoire (compatible daltonien). */
+function drawVictoryFrame(canvas: SkCanvas, v: BoardView, now: number): void {
+  const a = victoryBorderAlpha(now)
+  if (a <= 0.005) return
+  const sh = getShapes()
+  const b = F.victoryBorderPx
+  fillShape(canvas, sh.unitRect, 0, 0, v.width, b, 'accent', a)
+  fillShape(canvas, sh.unitRect, 0, v.height - b, v.width, b, 'accent', a)
+  fillShape(canvas, sh.unitRect, 0, b, b, Math.max(0, v.height - b * 2), 'gold', a * 0.9)
+  fillShape(canvas, sh.unitRect, v.width - b, b, b, Math.max(0, v.height - b * 2), 'gold', a * 0.9)
+}
+
 function drawFx(canvas: SkCanvas, s: GameState, v: BoardView, now: number, hi: boolean): void {
   const p = getPaints()
   const sh = getShapes()
   drawBossSpawnFx(canvas, v, now, hi)
   drawBossKillFx(canvas, v, now, hi)
+  drawVictoryFx(canvas, v, now, hi)
   // ondes de choc à plat sur le sol (ellipses en perspective)
   for (const f of rings) {
     if (!f.active) continue
