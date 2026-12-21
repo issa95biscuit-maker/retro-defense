@@ -1,4 +1,3 @@
-import { createPicture } from '@shopify/react-native-skia'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -19,14 +18,15 @@ import { EnergyCard, PaletteItem } from '@/components/palette-item'
 import { EndOverlay } from '@/components/end-overlay'
 import { PauseOverlay } from '@/components/pause-overlay'
 import { StateView } from '@/components/state-view'
+import { useGameLoop } from '@/components/use-game-loop'
 import { WaveBanner, type BannerData } from '@/components/wave-banner'
 import { fetchDailyLevel } from '@/src/api/proxy'
 import { getDailyLevel, setDailyLevel } from '@/src/api/session'
 import { applyCockpitResult, type CockpitResult } from '@/src/game/cockpit'
 import { GAME_CONFIG } from '@/src/game/config'
-import { createGame, placeRobot, recycleRobot, robotAt, setPaused, setSpeed, step } from '@/src/game/engine'
+import { createGame, placeRobot, recycleRobot, robotAt, setPaused, setSpeed } from '@/src/game/engine'
 import { fromDailyLevel } from '@/src/game/fromDailyLevel'
-import { energyDeficit, hudKeyFor, newlyReady, readyRobots, snapshot, waveCleared, type Hud } from '@/src/game/hud'
+import { energyDeficit, newlyReady, readyRobots, snapshot, waveCleared, type Hud } from '@/src/game/hud'
 import type { DailyLevel } from '@/src/game/level-types'
 import { TRAINING_LEVEL } from '@/src/game/levels'
 import type { GameEvent, GameState, RobotType } from '@/src/game/types'
@@ -37,8 +37,6 @@ import {
   cockpitAvailable,
   dateSeed,
   levelLabels,
-  newAlienDamageSteps,
-  newLaserLocks,
   placementHint,
   dominantWaveAlien,
   waveBannerMeta,
@@ -48,7 +46,6 @@ import {
   type TokenLabel,
 } from '@/src/game/view'
 import { CockpitOverlay } from '@/src/render/CockpitOverlay'
-import { drawGame } from '@/src/render/drawGame'
 import {
   cancelCellPress,
   cancelRecycleHold,
@@ -57,8 +54,6 @@ import {
   registerPlaced,
   registerRecycled,
   registerVictory,
-  resetFx,
-  setFxQuality,
   spawnParticles,
   spawnPopup,
   spawnRing,
@@ -67,12 +62,11 @@ import {
   streak,
   triggerBossSpawn,
   triggerShake,
-  triggerWaveClear,
   triggerWavePulse,
 } from '@/src/render/fx'
 import { playSfx, startMusic, stopMusic } from '@/src/audio/sound'
 import { haptic } from '@/src/render/haptics'
-import { resetCamera, screenToCell, startCrtOff, triggerCamera } from '@/src/render/camera'
+import { screenToCell, startCrtOff, triggerCamera } from '@/src/render/camera'
 import { computeBoardView, projectPoint, type BoardView } from '@/src/render/projection'
 import { getSettings } from '@/src/settings'
 import { PictureCanvas, type PictureSink } from '@/src/render/PictureCanvas'
@@ -396,94 +390,35 @@ function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void })
     [labels, showBanner, later, openCockpit],
   )
 
-  // boucle de jeu : pas fixe dans le moteur, dt bridé à 250 ms
-  const handleEventsRef = useRef(handleEvents)
-  const finishRef = useRef(finish)
-  const showToastRef = useRef(showToast)
-  useEffect(() => {
-    handleEventsRef.current = handleEvents
-    finishRef.current = finish
-    showToastRef.current = showToast
-  }, [handleEvents, finish, showToast])
+  const onWaveClearedToast = useCallback(
+    (wave: number) => showToast(`Vague ${wave} repoussée ! Renforce ta défense.`, 'success'),
+    [showToast],
+  )
 
+  // boucle de jeu : pas fixe dans le moteur, dt bridé à 250 ms
+  useGameLoop({
+    stateRef,
+    layoutRef,
+    sinkRef: sink,
+    cockpitOpenRef,
+    cockpitUsedRef,
+    speedUsedRef,
+    selectedRef,
+    bossText,
+    onEvents: handleEvents,
+    onFinish: finish,
+    onWaveClearedToast,
+    onHud: setHud,
+    onBoardLabel: setBoardLabel,
+  })
+
+  // annule les minuteurs différés (toasts, bannières, fin de partie) au démontage
   useEffect(() => {
-    let raf = 0
-    let last = -1
-    let key = ''
-    let a11yAt = -Infinity
-    let a11yLabel = ''
-    resetFx()
-    resetCamera()
-    let quality = getSettings().quality
-    setFxQuality(quality)
-    const laserLocks = new Map<number, number>()
-    const damageSteps = new Map<number, number>()
-    let clearedToasted = 0
-    const frame = () => {
-      const now = performance.now()
-      const dt = last < 0 ? 0 : Math.min(now - last, G.maxFrameMs)
-      last = now
-      let s = stateRef.current as GameState
-      if (!cockpitOpenRef.current) {
-        if (s.status === 'playing' && !s.paused && dt > 0) {
-          const r = step(s, dt)
-          s = r.state
-          stateRef.current = s
-          if (r.events.length) handleEventsRef.current(r.events, now)
-          if (newLaserLocks(s, laserLocks) > 0) playSfx('shoot')
-          if (newAlienDamageSteps(s, damageSteps) > 0) playSfx('impact')
-          if (s.status !== 'playing') finishRef.current(s)
-        }
-        const l = layoutRef.current
-        const sk = sink.current
-        if (l && l.frontCell > 0 && sk) {
-          const cur = s
-          const q = getSettings().quality
-          if (q !== quality) {
-            quality = q
-            setFxQuality(q)
-          }
-          sk(
-            createPicture(
-              (c) => drawGame(c, cur, l, now, { bossLabel: bossText, selected: selectedRef.current, quality: q }),
-              {
-                width: l.width,
-                height: l.height,
-              },
-            ),
-          )
-        }
-      }
-      // résumé TalkBack de la grille : recalculé au plus 1 fois par seconde, état React seulement s'il change
-      if (now - a11yAt >= 1000) {
-        a11yAt = now
-        const lbl = boardA11yLabel(s)
-        if (lbl !== a11yLabel) {
-          a11yLabel = lbl
-          setBoardLabel(lbl)
-        }
-      }
-      const k = hudKeyFor(s, cockpitUsedRef.current, speedUsedRef.current)
-      if (k !== key) {
-        key = k
-        const h = snapshot(s, cockpitUsedRef.current, speedUsedRef.current)
-        setHud(h)
-        // vague repoussée : petit message une seule fois, pendant le calme avant la suivante (affichage seulement)
-        if (waveCleared(h) && h.wave !== clearedToasted) {
-          clearedToasted = h.wave
-          triggerWaveClear(now)
-          showToastRef.current(`Vague ${h.wave} repoussée ! Renforce ta défense.`, 'success')
-        }
-      }
-      raf = requestAnimationFrame(frame)
-    }
-    raf = requestAnimationFrame(frame)
     const t = timers.current
     return () => {
-      cancelAnimationFrame(raf)
       for (const id of t) clearTimeout(id)
     }
-  }, [bossText])
+  }, [])
 
   useEffect(() => {
     selectedRef.current = selected
