@@ -83,6 +83,7 @@ export interface Shapes {
   laser: SkPath
   laserEye: SkPath
   laserReticle: SkPath
+  laserImpactStar: SkPath
   shield: SkPath
   shieldMarks: SkPath
   shieldCracks1: SkPath
@@ -163,6 +164,17 @@ export function getShapes(): Shapes {
       .moveTo(-0.55, 1)
       .lineTo(-1, 1)
       .lineTo(-1, 0.55)
+      .detach(),
+    // Étoile d'impact laser (4 branches principales + 4 étincelles diagonales, rayon 1, lisible sans couleur)
+    laserImpactStar: B()
+      .moveTo(-1, 0)
+      .lineTo(1, 0)
+      .moveTo(0, -1)
+      .lineTo(0, 1)
+      .moveTo(-0.62, -0.62)
+      .lineTo(0.62, 0.62)
+      .moveTo(-0.62, 0.62)
+      .lineTo(0.62, -0.62)
       .detach(),
     // Bouclier : grand panneau vertical
     shield: B()

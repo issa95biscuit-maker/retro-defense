@@ -351,6 +351,11 @@ export const sizes = {
       laserBarHeight: 3,
       laserBarOffset: 0.34, // fraction de case sous le centre du robot
       laserReticleScale: 0.42, // rayon du réticule de verrouillage en fraction de case
+      // impulsions d'énergie le long du faisceau laser et étoile d'impact (visuel seul, 60 fps sans allocation)
+      beamPulsePeriodMs: 260, // durée d'un aller d'impulsion du canon jusqu'à la cible
+      beamPulseCount: 2, // nombre d'impulsions lumineuses par faisceau (1 en qualité réduite)
+      beamPulseLengthFrac: 0.14, // longueur d'une impulsion en fraction du faisceau
+      beamImpactStarScale: 0.19, // rayon de l'étoile d'impact sur la cible en fraction de case
       // signature visuelle des aliens Volants et Tanks (visuel seul, 60 fps sans allocation)
       flyerAnchorRadius: 0.24, // rayon de l'anneau d'ancrage au sol sous le Volant (fraction de case)
       flyerPulseMs: 420, // période de pulsation du réacteur et de l'anneau antigrav

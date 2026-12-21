@@ -15,7 +15,10 @@ import {
   flashAlpha,
   generatorCharge,
   generatorSurge,
+  laserBeamPulseProgress,
+  laserImpactPulse,
   laserOverheatPulse,
+  laserTargetElevationOffset,
   shieldCriticalPulse,
   shieldWearStage,
   fastDashPulse,
@@ -463,5 +466,52 @@ describe('signature visuelle des aliens Rapides (traînée de vitesse & dash)', 
     expect(draw).toContain('fastStretchX(dash)')
     expect(draw).toContain('sh.fastChevron')
     expect(kit).toContain('fastChevron:')
+  })
+})
+
+describe('retour visuel des faisceaux laser et impacts', () => {
+  it('fait progresser les impulsions dans [0, 1), les espace et accélère avec la chauffe', () => {
+    const p0 = laserBeamPulseProgress(100, 1, 0, 2, 0)
+    const p1 = laserBeamPulseProgress(100, 1, 1, 2, 0)
+    expect(p0).toBeGreaterThanOrEqual(0)
+    expect(p0).toBeLessThan(1)
+    expect(p1).toBeGreaterThanOrEqual(0)
+    expect(p1).toBeLessThan(1)
+    // deux impulsions sont déphasées d'un demi-cycle
+    const diff = Math.abs(p1 - p0)
+    expect(Math.min(diff, 1 - diff)).toBeCloseTo(0.5, 5)
+    // deux robots distincts sont déphasés
+    expect(laserBeamPulseProgress(100, 1, 0, 2, 0)).not.toBeCloseTo(laserBeamPulseProgress(100, 2, 0, 2, 0), 3)
+    // la chauffe accélère le défilement sur un même pas de temps
+    const dt = 40
+    const coldStep = (laserBeamPulseProgress(dt, 0, 0, 1, 0) - laserBeamPulseProgress(0, 0, 0, 1, 0) + 1) % 1
+    const hotStep = (laserBeamPulseProgress(dt, 0, 0, 1, 1) - laserBeamPulseProgress(0, 0, 0, 1, 1) + 1) % 1
+    expect(hotStep).toBeGreaterThan(coldStep)
+  })
+
+  it("vise plus haut pour les Volants et le Boss que pour les aliens au sol", () => {
+    const ground = laserTargetElevationOffset('fast')
+    expect(laserTargetElevationOffset('tank')).toBe(ground)
+    expect(laserTargetElevationOffset('flyer')).toBeGreaterThan(ground)
+    expect(laserTargetElevationOffset('boss')).toBeGreaterThan(ground)
+  })
+
+  it("borne l'étincelle d'impact dans [0, 1] et l'amplifie avec la chauffe", () => {
+    const cold = laserImpactPulse(500, 3, 0)
+    const hot = laserImpactPulse(500, 3, 1)
+    expect(cold).toBeGreaterThanOrEqual(0)
+    expect(cold).toBeLessThanOrEqual(1)
+    expect(hot).toBeGreaterThanOrEqual(cold)
+    expect(hot).toBeLessThanOrEqual(1)
+  })
+
+  it('est branché dans drawGame.ts et skiaKit.ts sans toucher au score', () => {
+    const draw = fs.readFileSync(path.join(__dirname, 'drawGame.ts'), 'utf8')
+    const skia = fs.readFileSync(path.join(__dirname, 'skiaKit.ts'), 'utf8')
+    expect(draw).toContain('laserBeamPulseProgress(now, r.id, i, pulseCount, heat)')
+    expect(draw).toContain('laserTargetElevationOffset(t.type)')
+    expect(draw).toContain('laserImpactPulse(now, t.id, heat)')
+    expect(draw).toContain('sh.laserImpactStar')
+    expect(skia).toContain('laserImpactStar:')
   })
 })

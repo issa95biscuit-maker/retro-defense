@@ -26,7 +26,10 @@ import {
   tankArmorStage,
   tankStompImpact,
   generatorSurge,
+  laserBeamPulseProgress,
+  laserImpactPulse,
   laserOverheatPulse,
+  laserTargetElevationOffset,
   shieldCriticalPulse,
   shieldWearStage,
   trackedHeat,
@@ -574,24 +577,60 @@ function drawBeam(canvas: SkCanvas, s: GameState, r: Robot, v: BoardView, now: n
   const t = laserTarget(s, r)
   if (!t) return
   const p = getPaints()
+  const sh = getShapes()
   const heat = trackedHeat(r.id)
+  const beamColor: ColorKey = heat >= F.laserOverheatStart ? 'gold' : 'laserBeam'
   projectPoint(v, r.col + 0.9, r.lane + 0.5, P)
   projectPoint(v, t.x, r.lane + 0.5, Q)
   const y0 = P.y - V.standLift * P.s - 0.02 * P.s
-  const y1 = Q.y - V.standLift * Q.s - 0.02 * Q.s
+  const y1 = Q.y - laserTargetElevationOffset(t.type) * Q.s
   const flicker = 0.75 + 0.25 * Math.sin(now / 40)
   if (hi) {
     p.glow.setStrokeWidth(G.beamGlowWidth * (1 + 0.2 * heat))
-    canvas.drawLine(P.x, y0, Q.x, y1, setPaint(p.glow, 'laserBeam', 0.7 * flicker))
+    canvas.drawLine(P.x, y0, Q.x, y1, setPaint(p.glow, beamColor, 0.7 * flicker))
   } else {
     p.line.setStrokeWidth(G.beamGlowWidth * (1 + 0.15 * heat))
-    canvas.drawLine(P.x, y0, Q.x, y1, setPaint(p.line, 'laserBeam', G.beamGlowAlpha * flicker))
+    canvas.drawLine(P.x, y0, Q.x, y1, setPaint(p.line, beamColor, G.beamGlowAlpha * flicker))
   }
   p.line.setStrokeWidth(G.beamWidth)
-  canvas.drawLine(P.x, y0, Q.x, y1, setPaint(p.line, 'laserBeam', flicker))
+  canvas.drawLine(P.x, y0, Q.x, y1, setPaint(p.line, beamColor, flicker))
   p.line.setStrokeWidth(1)
   canvas.drawLine(P.x, y0, Q.x, y1, setPaint(p.line, 'hitFlash', (0.7 + 0.25 * heat) * flicker))
-  canvas.drawCircle(Q.x, y1, Q.s * (0.07 + 0.03 * heat) * (0.7 + 0.6 * flicker), setPaint(p.fill, 'hitFlash', 0.85))
+
+  // impulsions d'énergie qui filent du canon vers la cible (zéro allocation)
+  const dx = Q.x - P.x
+  const dy = y1 - y0
+  const pulseCount = hi ? F.beamPulseCount : 1
+  for (let i = 0; i < pulseCount; i++) {
+    const k1 = laserBeamPulseProgress(now, r.id, i, pulseCount, heat)
+    const k0 = Math.max(0, k1 - F.beamPulseLengthFrac)
+    const ax = P.x + dx * k0
+    const ay = y0 + dy * k0
+    const bx = P.x + dx * k1
+    const by = y0 + dy * k1
+    p.line.setStrokeWidth(G.beamWidth * (1.45 + 0.35 * heat))
+    canvas.drawLine(ax, ay, bx, by, setPaint(p.line, beamColor, 0.9))
+    p.line.setStrokeWidth(1.8)
+    canvas.drawLine(ax, ay, bx, by, setPaint(p.line, 'hitFlash', 0.95))
+  }
+
+  // étoile d'impact tournante et cœur incandescent sur le point de contact
+  const impact = laserImpactPulse(now, t.id, heat)
+  const starR = Q.s * F.beamImpactStarScale * (0.75 + 0.45 * impact)
+  if (hi) {
+    canvas.drawCircle(Q.x, y1, starR * 0.85, setPaint(p.fill, beamColor, 0.3 + 0.28 * impact))
+  }
+  canvas.save()
+  canvas.translate(Q.x, y1)
+  canvas.rotate(((now / 14) + t.id * 43) % 360, 0, 0)
+  canvas.scale(starR, starR)
+  p.stroke.setStrokeWidth((G.strokeWidth * 0.85) / starR)
+  canvas.drawPath(sh.laserImpactStar, setPaint(p.stroke, beamColor, 0.72 + 0.28 * impact))
+  canvas.scale(0.58, 0.58)
+  p.stroke.setStrokeWidth((G.strokeWidth * 0.65) / (starR * 0.58))
+  canvas.drawPath(sh.laserImpactStar, setPaint(p.stroke, 'hitFlash', 0.8 + 0.2 * impact))
+  canvas.restore()
+  canvas.drawCircle(Q.x, y1, Q.s * (0.065 + 0.03 * heat) * (0.75 + 0.5 * impact), setPaint(p.fill, 'hitFlash', 0.92))
 }
 
 /**

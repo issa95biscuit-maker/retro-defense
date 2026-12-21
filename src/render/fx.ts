@@ -1,3 +1,4 @@
+import type { AlienType } from '@/src/game/types'
 import { colors, sizes } from '@/src/theme'
 
 /**
@@ -567,6 +568,47 @@ export function registerCellDenied(lane: number, col: number, now: number): void
 export function cellDenyAlpha(now: number): number {
   const a = (cellDeny.until - now) / F.cellDenyMs
   return a > 0 ? Math.min(a, 1) : 0
+}
+
+
+// ------------------------------------------------------------------ faisceaux laser & impacts (visuel seul)
+
+/**
+ * Avancement dans [0, 1) d'une impulsion lumineuse parcourant le faisceau laser du canon vers la cible.
+ * Déphasé par robotId et accéléré légèrement avec la chauffe (jusqu'à +45 %) pour renforcer la sensation de cadence.
+ */
+export function laserBeamPulseProgress(
+  now: number,
+  robotId: number,
+  pulseIndex: number,
+  count: number,
+  heat: number,
+): number {
+  const safeCount = count > 1 ? count : 1
+  const clampedHeat = heat <= 0 ? 0 : heat >= 1 ? 1 : heat
+  const period = F.beamPulsePeriodMs / (1 + 0.45 * clampedHeat)
+  const raw = (now / period + robotId * 0.37 + pulseIndex / safeCount) % 1
+  return raw < 0 ? raw + 1 : raw
+}
+
+/**
+ * Hauteur de visée (en cases au-dessus du sol projeté) du point d'impact laser selon le type d'alien.
+ * Aligne le faisceau sur la hauteur réelle des Volants et du Boss au lieu de viser le sol.
+ */
+export function laserTargetElevationOffset(type: AlienType): number {
+  if (type === 'boss') return 0.45
+  if (type === 'flyer') return sizes.game.view.standLift + sizes.game.flyerLift
+  return sizes.game.view.standLift + 0.02
+}
+
+/**
+ * Intensité 0..1 de l'étincelle d'impact au point de contact du faisceau laser.
+ * Oscillation rapide déphasée par alien et amplifiée par la chauffe du canon.
+ */
+export function laserImpactPulse(now: number, targetId: number, heat: number): number {
+  const clampedHeat = heat <= 0 ? 0 : heat >= 1 ? 1 : heat
+  const wave = 0.5 + 0.5 * Math.sin(now / 36 + targetId * 1.9)
+  return Math.min(1, 0.35 + 0.45 * wave + 0.25 * clampedHeat)
 }
 
 // ------------------------------------------------------------------ remise à zéro (nouvelle partie)
