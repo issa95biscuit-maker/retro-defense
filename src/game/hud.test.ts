@@ -19,6 +19,8 @@ import {
   waveCleared,
   waveTitle,
   type Hud,
+  paletteItemState,
+  energyBarInfo,
 } from './hud'
 import { GAME_CONFIG } from './config'
 import type { GameState } from './types'
@@ -210,5 +212,73 @@ describe('alienBadge / cockpitButtonInfo / waveBarTone', () => {
     expect(waveBarTone(base)).toBe('accent')
     expect(waveBarTone({ ...base, aliensLeft: 0 })).toBe('up')
     expect(waveBarTone({ ...base, aliensLeft: 0, bossOnField: true })).toBe('boss')
+  })
+})
+
+describe('paletteItemState / energyBarInfo', () => {
+  it('classe une carte de palette en prêt, énergie manquante ou recharge', () => {
+    expect(paletteItemState({ energy: 100, cost: 100, cooldown: 0 })).toEqual({
+      status: 'ready',
+      deficit: 0,
+      progress: 1,
+      deficitLabel: null,
+      cooldownLabel: null,
+    })
+    expect(paletteItemState({ energy: 75, cost: 100, cooldown: 0 })).toEqual({
+      status: 'poor',
+      deficit: 25,
+      progress: 0.75,
+      deficitLabel: '-25',
+      cooldownLabel: null,
+    })
+    expect(paletteItemState({ energy: 120, cost: 50, cooldown: 15 })).toEqual({
+      status: 'cooldown',
+      deficit: 0,
+      progress: 1,
+      deficitLabel: null,
+      cooldownLabel: '1.5s',
+    })
+    expect(paletteItemState({ energy: 20, cost: 50, cooldown: 8 })).toEqual({
+      status: 'cooldown',
+      deficit: 30,
+      progress: 0.4,
+      deficitLabel: '-30',
+      cooldownLabel: '0.8s',
+    })
+  })
+
+  it('résume l accessibilité des 3 robots dans le bloc énergie', () => {
+    const low = energyBarInfo(25)
+    expect(low.low).toBe(true)
+    expect(low.affordableCount).toBe(0)
+    expect(low.minCost).toBe(50)
+    expect(low.progressToNext).toBe(0.5)
+    expect(low.affordable).toEqual({ generator: false, laser: false, shield: false })
+
+    const genOnly = energyBarInfo(GAME_CONFIG.robots.generator.cost)
+    expect(genOnly.low).toBe(false)
+    expect(genOnly.affordableCount).toBe(1)
+    expect(genOnly.progressToNext).toBe(1)
+    expect(genOnly.affordable).toEqual({ generator: true, laser: false, shield: false })
+
+    const two = energyBarInfo(GAME_CONFIG.robots.shield.cost)
+    expect(two.low).toBe(false)
+    expect(two.affordableCount).toBe(2)
+    expect(two.affordable).toEqual({ generator: true, laser: false, shield: true })
+
+    const full = energyBarInfo(150)
+    expect(full.low).toBe(false)
+    expect(full.affordableCount).toBe(3)
+    expect(full.progressToNext).toBe(1)
+    expect(full.affordable).toEqual({ generator: true, laser: true, shield: true })
+  })
+
+  it('gère les valeurs négatives ou non finies sans NaN dans energyBarInfo', () => {
+    const neg = energyBarInfo(-10)
+    expect(neg.low).toBe(true)
+    expect(neg.progressToNext).toBe(0)
+    const nan = energyBarInfo(Number.NaN)
+    expect(nan.low).toBe(true)
+    expect(nan.progressToNext).toBe(0)
   })
 })

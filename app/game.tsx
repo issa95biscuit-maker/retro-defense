@@ -15,7 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { CoinGeckoAttribution } from '@/components/legal'
 import { GameTopBar } from '@/components/game-top-bar'
 import { NeonButton } from '@/components/neon-button'
-import { PaletteItem } from '@/components/palette-item'
+import { EnergyCard, PaletteItem } from '@/components/palette-item'
 import { PauseOverlay } from '@/components/pause-overlay'
 import { StateView } from '@/components/state-view'
 import { WaveBanner, type BannerData } from '@/components/wave-banner'
@@ -666,22 +666,7 @@ function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void })
       <View style={styles.body}>
         {/* palette */}
         <View style={styles.hud}>
-          <Animated.View style={[styles.energyWrap, { transform: [{ translateX: energyShake }] }]}>
-            <Animated.View
-              pointerEvents="none"
-              style={[
-                StyleSheet.absoluteFill,
-                {
-                  backgroundColor: themeColor('danger', getSettings().colorblind),
-                  borderRadius: sizes.radius,
-                  opacity: energyFlash.interpolate({ inputRange: [0, 1], outputRange: [0, G.paletteDenyFlashAlpha] }),
-                },
-              ]}
-            />
-            <Text style={styles.energy} accessibilityLabel={'Énergie ' + hud.energy}>
-              ⚡ {hud.energy}
-            </Text>
-          </Animated.View>
+          <EnergyCard energy={hud.energy} shake={energyShake} flash={energyFlash} />
           {ROBOTS.map((r) => (
             <PaletteItem
               key={r}
@@ -780,8 +765,6 @@ const styles = StyleSheet.create({
   dimSmall: { color: colors.textDim, fontSize: sizes.font.xs },
   body: { flex: 1, flexDirection: 'row' },
   hud: { width: G.hudWidth, paddingHorizontal: sizes.gap, gap: sizes.gap / 2 },
-  energyWrap: { borderRadius: sizes.radius, overflow: 'hidden', paddingHorizontal: space.xs },
-  energy: { color: colors.generator, fontFamily: fonts.pixel, fontSize: sizes.pixel.md, paddingVertical: space.xs },
   hudHelp: { color: colors.textDim, fontSize: G.hudHelpFont },
   hudFooter: { marginTop: 'auto', gap: sizes.gap / 2, paddingBottom: sizes.gap / 2 },
   canvasWrap: { flex: 1 },

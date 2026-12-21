@@ -256,3 +256,59 @@ export function waveBarTone(h: WaveInfo & { bossOnField: boolean }): 'boss' | 'u
   if (waveCleared(h)) return 'up'
   return 'accent'
 }
+
+export interface PaletteItemState {
+  status: 'ready' | 'poor' | 'cooldown'
+  deficit: number
+  progress: number
+  /** Ex. "-25" si l'énergie manque, sinon null. */
+  deficitLabel: string | null
+  /** Ex. "1.5s" pendant la recharge, sinon null. */
+  cooldownLabel: string | null
+}
+
+/** État visuel d'une carte de la palette (prêt, énergie manquante, recharge). Affichage seul. */
+export function paletteItemState(input: { energy: number; cost: number; cooldown: number }): PaletteItemState {
+  const deficit = energyDeficit(input.energy, input.cost)
+  const poor = deficit > 0
+  const progress = poor ? energyProgress(input.energy, input.cost) : 1
+  const onCooldown = Number.isFinite(input.cooldown) && input.cooldown > 0
+  const status = onCooldown ? 'cooldown' : poor ? 'poor' : 'ready'
+  return {
+    status,
+    deficit,
+    progress,
+    deficitLabel: poor ? `-${deficit}` : null,
+    cooldownLabel: onCooldown ? `${(input.cooldown / 10).toFixed(1)}s` : null,
+  }
+}
+
+export interface EnergyBarInfo {
+  /** Vrai quand aucun des 3 robots n'est achetable avec l'énergie actuelle. */
+  low: boolean
+  affordable: Record<RobotType, boolean>
+  affordableCount: number
+  minCost: number
+  /** 0..1 : progression vers le robot le moins cher quand low, sinon 1. */
+  progressToNext: number
+}
+
+/** Résumé visuel du bloc énergie de la palette (pastilles d'accès et jauge). Affichage seul. */
+export function energyBarInfo(energy: number, cfg: GameConfig = GAME_CONFIG): EnergyBarInfo {
+  const cur = Number.isFinite(energy) && energy > 0 ? energy : 0
+  const affordable: Record<RobotType, boolean> = {
+    generator: cur >= cfg.robots.generator.cost,
+    laser: cur >= cfg.robots.laser.cost,
+    shield: cur >= cfg.robots.shield.cost,
+  }
+  const affordableCount = PALETTE.filter((r) => affordable[r]).length
+  const minCost = Math.min(cfg.robots.generator.cost, cfg.robots.laser.cost, cfg.robots.shield.cost)
+  const low = affordableCount === 0
+  return {
+    low,
+    affordable,
+    affordableCount,
+    minCost,
+    progressToNext: low ? energyProgress(cur, minCost) : 1,
+  }
+}
