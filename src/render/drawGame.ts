@@ -16,7 +16,10 @@ import {
   comboText,
   currentStreak,
   flashAlpha,
+  flyerHoverPulse,
   generatorCharge,
+  tankArmorStage,
+  tankStompImpact,
   generatorSurge,
   laserOverheatPulse,
   shieldCriticalPulse,
@@ -609,16 +612,68 @@ function drawAlien(
   if (a.type === 'flyer') {
     const flap = 1 + F.flapAmount * Math.sin((now / 1000) * F.flapHz * TAU + a.id)
     const bob = Math.sin(now / 200 + a.id) * 0.04 * cs
-    shadow(canvas, x, floorY + 0.3 * cs, cs, 0.2, hi)
+    const pulse = flyerHoverPulse(now, a.id)
+    const groundY = floorY + 0.3 * cs
+    shadow(canvas, x, groundY, cs, 0.2, hi)
+    // anneau d'ancrage antigrav au sol : rend immédiatement lisible la case exacte survolée
+    const ringR = cs * F.flyerAnchorRadius * (0.9 + 0.16 * pulse)
+    canvas.save()
+    canvas.translate(x, groundY)
+    canvas.scale(ringR, ringR * 0.45)
+    p.stroke.setStrokeWidth((G.strokeWidth * 0.8) / ringR)
+    canvas.drawPath(sh.ring, setPaint(p.stroke, color, 0.32 + 0.3 * pulse))
+    canvas.restore()
     y -= G.flyerLift * cs - bob
+    // fil d'altitude discret reliant le Volant à son ancrage au sol
+    p.line.setStrokeWidth(1.2)
+    canvas.drawLine(x, y + 0.14 * scale, x, groundY, setPaint(p.line, color, 0.18 + 0.14 * pulse))
+    // impulsion de réacteur à l'arrière des ailes delta
+    const thrustX = x + 0.26 * scale
+    if (hi) {
+      canvas.drawCircle(thrustX, y, scale * (0.085 + 0.035 * pulse), setPaint(p.fill, color, 0.42 + 0.22 * pulse))
+    }
+    canvas.drawCircle(thrustX, y, scale * (0.042 + 0.02 * pulse), setPaint(p.fill, 'hitFlash', 0.72 + 0.25 * pulse))
     drawVolume(canvas, sh.flyer, x, y, scale, color, stroke, layers, hi, flap)
     fillShape(canvas, sh.flyerEye, x, y, scale, scale, 'alienEye', 1)
     if (fl > 0) flashShape(canvas, sh.flyer, x, y, scale, fl * 0.8, flap)
   } else if (a.type === 'tank') {
-    const stomp = Math.abs(Math.sin(now / 420 + a.id)) * 0.035 * cs
-    shadow(canvas, x, floorY + 0.3 * cs, cs, 0.36, hi)
+    const stomp = Math.abs(Math.sin(now / F.tankStompPeriodMs + a.id)) * 0.035 * cs
+    const impact = tankStompImpact(now, a.id)
+    const armor = tankArmorStage(a.hp, a.maxHp)
+    const groundY = floorY + 0.3 * cs
+    shadow(canvas, x, groundY, cs, 0.36, hi)
+    // onde de pas lourd au contact du sol
+    if (impact > 0) {
+      const stepR = cs * (0.28 + 0.16 * (1 - impact))
+      canvas.save()
+      canvas.translate(x, groundY)
+      canvas.scale(stepR, stepR * 0.45)
+      p.stroke.setStrokeWidth((G.strokeWidth * 1.1) / stepR)
+      canvas.drawPath(sh.ring, setPaint(p.stroke, color, 0.42 * impact))
+      canvas.restore()
+    }
     y -= stomp
     drawVolume(canvas, sh.tank, x, y, scale, color, stroke * 1.6, layers, hi)
+    // plaques de blindage et usure progressive selon les PV restants
+    canvas.save()
+    canvas.translate(x, y)
+    canvas.scale(scale, scale)
+    if (armor === 0) {
+      p.stroke.setStrokeWidth((stroke * 0.9) / scale)
+      canvas.drawPath(sh.tankArmor, setPaint(p.stroke, 'light', 0.28))
+    } else if (armor === 1) {
+      p.stroke.setStrokeWidth((stroke * 0.7) / scale)
+      canvas.drawPath(sh.tankArmor, setPaint(p.stroke, 'light', 0.12))
+      p.stroke.setStrokeWidth((stroke * 0.95) / scale)
+      canvas.drawPath(sh.tankCracks, setPaint(p.stroke, 'gold', 0.82))
+    } else {
+      const crit = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin((now / F.shieldCriticalPulseMs) * TAU + a.id))
+      p.stroke.setStrokeWidth((stroke * 1.1) / scale)
+      canvas.drawPath(sh.tankCracks, setPaint(p.stroke, 'danger', 0.5 + 0.5 * crit))
+      p.stroke.setStrokeWidth((stroke * 0.85) / scale)
+      canvas.drawPath(sh.tank, setPaint(p.stroke, 'danger', crit * 0.75))
+    }
+    canvas.restore()
     fillShape(canvas, sh.tankEyes, x, y, scale, scale, 'alienEye', 0.9)
     if (fl > 0) flashShape(canvas, sh.tank, x, y, scale, fl * 0.8)
   } else {

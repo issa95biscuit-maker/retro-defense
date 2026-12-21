@@ -14,6 +14,9 @@ import {
   laserOverheatPulse,
   shieldCriticalPulse,
   shieldWearStage,
+  flyerHoverPulse,
+  tankArmorStage,
+  tankStompImpact,
   trackedHeat,
   updateLaserHeat,
   particleAt,
@@ -348,5 +351,46 @@ describe('chauffe et verrouillage des lasers', () => {
 
     resetFx()
     expect(trackedHeat(501)).toBe(0)
+  })
+})
+
+describe('signature visuelle des aliens Volants et Tanks', () => {
+  it('pulse le réacteur du Volant dans la plage [0, 1] avec déphasage par id', () => {
+    const samples = [0, 105, 210, 315, 420].map((t) => flyerHoverPulse(t, 1))
+    for (const v of samples) {
+      expect(v).toBeGreaterThanOrEqual(0)
+      expect(v).toBeLessThanOrEqual(1)
+    }
+    expect(Math.max(...samples)).toBeGreaterThan(0.9)
+    expect(Math.min(...samples)).toBeLessThan(0.1)
+    expect(flyerHoverPulse(100, 1)).not.toBeCloseTo(flyerHoverPulse(100, 2), 3)
+  })
+
+  it('classe le blindage du Tank en intact (0), fissuré (1) et critique (2)', () => {
+    expect(tankArmorStage(400, 400)).toBe(0)
+    expect(tankArmorStage(250, 400)).toBe(0) // 62.5 % > 60 %
+    expect(tankArmorStage(240, 400)).toBe(1) // 60 % -> stade 1
+    expect(tankArmorStage(150, 400)).toBe(1) // 37.5 % -> stade 1
+    expect(tankArmorStage(120, 400)).toBe(2) // 30 % -> stade 2
+    expect(tankArmorStage(0, 400)).toBe(2)
+    expect(tankArmorStage(100, 0)).toBe(0)
+  })
+
+  it('déclenche une impulsion de pas lourd uniquement au contact du sol', () => {
+    // Pour id = 0, sin(now / 420) = 0 quand now = 0 -> impact maximal (1)
+    expect(tankStompImpact(0, 0)).toBeCloseTo(1, 5)
+    // À mi-foulée (now = 420 * PI / 2), sin = 1 -> hors zone d'impact (0)
+    expect(tankStompImpact(420 * (Math.PI / 2), 0)).toBe(0)
+    // Juste après le contact (sin ≈ 0.12 = moitié de la zone 0.24) -> impact ≈ 0.5
+    const mid = tankStompImpact(420 * Math.asin(0.12), 0)
+    expect(mid).toBeGreaterThan(0.45)
+    expect(mid).toBeLessThan(0.55)
+  })
+
+  it('est branché dans drawGame.ts pour les Volants et les Tanks', () => {
+    const draw = fs.readFileSync(path.join(__dirname, 'drawGame.ts'), 'utf8')
+    expect(draw).toContain('flyerHoverPulse(now, a.id)')
+    expect(draw).toContain('tankArmorStage(a.hp, a.maxHp)')
+    expect(draw).toContain('tankStompImpact(now, a.id)')
   })
 })

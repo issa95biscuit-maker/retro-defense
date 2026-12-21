@@ -91,6 +91,8 @@ export interface Shapes {
   fastEyes: SkPath
   tank: SkPath
   tankEyes: SkPath
+  tankArmor: SkPath
+  tankCracks: SkPath
   flyer: SkPath
   flyerEye: SkPath
   boss: SkPath
@@ -211,6 +213,26 @@ export function getShapes(): Shapes {
     // Tank : hexagone blindé + mandibules
     tank: hex.detach(),
     tankEyes: B().addCircle(-0.12, -0.06, 0.05).addCircle(0.06, -0.06, 0.05).addCircle(-0.03, 0.08, 0.04).detach(),
+    // Plaques de blindage intactes et fissures d'usure du Tank
+    tankArmor: B()
+      .moveTo(-0.18, -0.18)
+      .lineTo(0.14, -0.18)
+      .lineTo(0.22, 0)
+      .lineTo(0.14, 0.18)
+      .lineTo(-0.18, 0.18)
+      .moveTo(0.14, -0.18)
+      .lineTo(0.06, 0)
+      .lineTo(0.14, 0.18)
+      .detach(),
+    tankCracks: B()
+      .moveTo(-0.24, -0.14)
+      .lineTo(-0.06, -0.02)
+      .lineTo(-0.12, 0.12)
+      .lineTo(0.04, 0.22)
+      .moveTo(0.22, -0.12)
+      .lineTo(0.08, 0.02)
+      .lineTo(0.18, 0.15)
+      .detach(),
     // Volant : ailes en delta
     flyer: B()
       .moveTo(-0.32, 0)

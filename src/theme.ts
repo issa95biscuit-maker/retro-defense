@@ -345,6 +345,13 @@ export const sizes = {
       laserBarHeight: 3,
       laserBarOffset: 0.34, // fraction de case sous le centre du robot
       laserReticleScale: 0.42, // rayon du réticule de verrouillage en fraction de case
+      // signature visuelle des aliens Volants et Tanks (visuel seul, 60 fps sans allocation)
+      flyerAnchorRadius: 0.24, // rayon de l'anneau d'ancrage au sol sous le Volant (fraction de case)
+      flyerPulseMs: 420, // période de pulsation du réacteur et de l'anneau antigrav
+      tankStompPeriodMs: 420, // période d'un pas lourd (synchronisée avec le stomp visuel)
+      tankStompImpactZone: 0.24, // fraction basse de la foulée où l'onde de sol se déclenche
+      tankArmorStage1: 0.6, // sous 60 % de PV : blindage fissuré
+      tankArmorStage2: 0.3, // sous 30 % de PV : blindage percé + pulsation critique
     },
     /** Durée max d'une frame pour le pas de simulation (après une mise en arrière-plan). */
     maxFrameMs: 250,

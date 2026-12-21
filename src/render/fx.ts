@@ -490,6 +490,37 @@ export function trackedHeat(id: number): number {
   return tracked.get(id)?.heat ?? 0
 }
 
+// ------------------------------------------------------------------ signature visuelle Volants et Tanks (visuel seul)
+
+export type TankArmorStage = 0 | 1 | 2
+
+/** Pulsation douce 0..1 du réacteur et de l'anneau d'ancrage au sol d'un alien Volant. */
+export function flyerHoverPulse(now: number, id: number): number {
+  return 0.5 + 0.5 * Math.sin((now / F.flyerPulseMs) * Math.PI * 2 + id)
+}
+
+/**
+ * Stade visuel du blindage d'un alien Tank (0 = intact, 1 = fissuré, 2 = percé/critique).
+ * Lecture seule ; aucun effet sur le moteur ou le score.
+ */
+export function tankArmorStage(hp: number, maxHp: number): TankArmorStage {
+  if (!(maxHp > 0)) return 0
+  const ratio = hp / maxHp
+  if (ratio <= F.tankArmorStage2) return 2
+  if (ratio <= F.tankArmorStage1) return 1
+  return 0
+}
+
+/**
+ * Impulsion 0..1 au moment exact où le pas lourd d'un Tank touche le sol (synchronisée avec le stomp).
+ * Vaut 1 au contact, décroît jusqu'à 0 en dehors de la zone d'impact.
+ */
+export function tankStompImpact(now: number, id: number): number {
+  const phase = Math.abs(Math.sin(now / F.tankStompPeriodMs + id))
+  if (phase >= F.tankStompImpactZone) return 0
+  return 1 - phase / F.tankStompImpactZone
+}
+
 // ------------------------------------------------------------------ remise à zéro (nouvelle partie)
 
 export function resetFx(): void {
