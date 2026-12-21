@@ -5,16 +5,26 @@ import { useMobileWallet } from '@wallet-ui/react-native-web3js'
 import { colors, fonts, scaledFont, sizes, space, themeColor, type TextSize } from '@/src/theme'
 import { fetchDailyLevel, fmtPct, PROXY_URL } from '@/src/api/proxy'
 import { setDailyLevel } from '@/src/api/session'
-import { tokenText, alienNameFr, levelLabels, waveCountLabel } from '@/src/game/view'
+import {
+  alienNameFr,
+  alienShapeSymbol,
+  dailyThreatBadge,
+  formatBestScore,
+  levelLabels,
+  robotBuffView,
+  tokenText,
+  waveCountLabel,
+} from '@/src/game/view'
 import { CoinGeckoAttribution, Disclaimer } from '@/components/legal'
 import { HeroArt } from '@/components/hero-art'
 import { NeonButton } from '@/components/neon-button'
 import { Panel } from '@/components/panel'
 import { Logo3D } from '@/components/logo-3d'
 import { useTilt } from '@/components/use-tilt'
+import { RobotIcon } from '@/src/render/RobotIcon'
 import Animated, { FlipInXUp, FlipInYLeft, useAnimatedStyle } from 'react-native-reanimated'
 import { getSettings, subscribeSettings } from '@/src/settings'
-import { loadFirstRun } from '@/src/best'
+import { loadBest, loadFirstRun, NO_BEST, type BestScores } from '@/src/best'
 import { loadShouldAutoShowHelp } from '@/src/help'
 import { Screen } from '@/components/screen'
 import { StateView } from '@/components/state-view'
@@ -29,12 +39,13 @@ export default function HomeScreen() {
   const [level, setLevel] = useState<LevelResult | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const router = useRouter()
-  const [hi] = useState(() => getSettings().quality !== 'low')
+  const [hi, setHi] = useState(() => getSettings().quality !== 'low')
   const [cb, setCb] = useState(() => getSettings().colorblind)
   const [textSize, setTextSize] = useState(() => getSettings().textSize)
   useEffect(
     () =>
       subscribeSettings((s) => {
+        setHi(s.quality !== 'low')
         setCb(s.colorblind)
         setTextSize(s.textSize)
       }),
@@ -56,13 +67,16 @@ export default function HomeScreen() {
       alive = false
     }
   }, [])
-  // 1er lancement : Entraînement en bouton principal (relu au retour sur l'accueil)
+  // 1er lancement + records locaux (relus au retour sur l'accueil)
   const [firstRun, setFirstRun] = useState(false)
+  const [best, setBest] = useState<BestScores>(NO_BEST)
   useFocusEffect(
     useCallback(() => {
       let alive = true
-      void loadFirstRun().then((v) => {
-        if (alive) setFirstRun(v)
+      void Promise.all([loadFirstRun(), loadBest()]).then(([v, b]) => {
+        if (!alive) return
+        setFirstRun(v)
+        setBest(b)
       })
       return () => {
         alive = false
@@ -107,6 +121,7 @@ export default function HomeScreen() {
   }
 
   const ok = level?.kind === 'ok' ? level.level : null
+  const hasBest = best.daily !== null || best.training !== null
   const play = (mode: 'daily' | 'training') =>
     router.push({ pathname: '/game', params: { mode, run: String(Date.now()) } })
 
@@ -119,6 +134,31 @@ export default function HomeScreen() {
           <Animated.View style={heroStyle}>
             <HeroArt />
           </Animated.View>
+          {hasBest ? (
+            <View
+              style={styles.bestStrip}
+              accessible
+              accessibilityLabel={
+                'Meilleurs scores : Jour ' +
+                formatBestScore(best.daily) +
+                ', Entraînement ' +
+                formatBestScore(best.training)
+              }
+            >
+              <View style={styles.bestPill}>
+                <Text style={styles.bestLabel}>★ RECORD JOUR</Text>
+                <Text style={[styles.bestVal, { color: best.daily !== null ? colors.gold : colors.textDim }]}>
+                  {formatBestScore(best.daily)}
+                </Text>
+              </View>
+              <View style={styles.bestPill}>
+                <Text style={styles.bestLabel}>◆ ENTRAÎNEMENT</Text>
+                <Text style={[styles.bestVal, { color: best.training !== null ? themeColor('accent', cb) : colors.textDim }]}>
+                  {formatBestScore(best.training)}
+                </Text>
+              </View>
+            </View>
+          ) : null}
           {firstRun ? (
             <>
               <NeonButton
@@ -204,7 +244,7 @@ export default function HomeScreen() {
             {level === null ? (
               <StateView kind="loading" message="Lecture des marchés CoinGecko" />
             ) : ok ? (
-              <DailyCard level={ok} cb={cb} textSize={textSize} />
+              <DailyCard level={ok} cb={cb} hi={hi} textSize={textSize} />
             ) : (
               <StateView
                 kind="offline"
@@ -226,10 +266,11 @@ export default function HomeScreen() {
   )
 }
 
-function DailyCard({ level, cb, textSize }: { level: DailyLevel; cb: boolean; textSize: TextSize }) {
-  const smFont = { fontSize: scaledFont(sizes.font.sm, textSize) }
+function DailyCard({ level, cb, hi, textSize }: { level: DailyLevel; cb: boolean; hi: boolean; textSize: TextSize }) {
   const xsFont = { fontSize: scaledFont(sizes.font.xs, textSize) }
   const labels = levelLabels(level)
+  const threat = dailyThreatBadge(level)
+  const threatColor = themeColor(threat.tone, cb)
   const sol = level.sol?.change24h ?? null
   const upCol = themeColor('up', cb)
   const downCol = themeColor('down', cb)
@@ -241,31 +282,47 @@ function DailyCard({ level, cb, textSize }: { level: DailyLevel; cb: boolean; te
   }
   const solColor = sol === null ? colors.textDim : sol < 0 ? downCol : upCol
   const waves = level.waves ?? []
+  const buffs = level.robotBuffs ?? []
   return (
     <View style={styles.card}>
+      <View
+        style={[styles.threatBar, { borderColor: threatColor }]}
+        accessible
+        accessibilityLabel={'Météo du niveau : ' + threat.label}
+      >
+        <Text style={[styles.threatText, { color: threatColor }]}>
+          {threat.symbol} {threat.label}
+        </Text>
+      </View>
       <View style={styles.kpis}>
-        <Kpi label="SOL 24 H" value={(sol === null ? '' : sol < 0 ? '▼ ' : '▲ ') + fmtPct(sol)} color={solColor} />
-        <Kpi delay={sizes.ui3d.flipStaggerMs} label="VAGUES" value={String(waves.length)} color={colors.warn} />
         <Kpi
+          hi={hi}
+          label="SOL 24 H"
+          value={(sol === null ? '' : sol < 0 ? '▼ ' : '▲ ') + fmtPct(sol)}
+          color={solColor}
+        />
+        <Kpi hi={hi} delay={sizes.ui3d.flipStaggerMs} label="VAGUES" value={String(waves.length)} color={colors.warn} />
+        <Kpi
+          hi={hi}
           delay={sizes.ui3d.flipStaggerMs * 2}
           label="BOSS"
           value={level.boss ? 'OUI' : 'NON'}
           color={level.boss ? bossCol : colors.textDim}
         />
       </View>
-      {level.bearMarket ? <Text style={[styles.badge, { color: themeColor('danger', cb) }]}>MARCHÉ BAISSIER</Text> : null}
       <View style={styles.chips}>
         {waves.map((w, i) => {
           const l = labels.waves[i]
           const ac = alienCol[w?.alienType ?? ''] ?? colors.textDim
+          const shape = alienShapeSymbol(w?.alienType)
           return (
             <Animated.View
               key={i}
-              entering={FlipInXUp.delay(i * sizes.ui3d.flipStaggerMs).duration(sizes.ui3d.flipMs)}
-              style={[styles.chip, { borderColor: ac }]}
+              entering={hi ? FlipInXUp.delay(i * sizes.ui3d.flipStaggerMs).duration(sizes.ui3d.flipMs) : undefined}
+              style={[styles.chip, { borderColor: ac, borderLeftColor: ac }]}
             >
               <Text style={styles.chipHead}>
-                V{i + 1} <Text style={{ color: ac }}>{alienNameFr(w?.alienType).toUpperCase()}</Text> ×
+                V{i + 1} <Text style={{ color: ac }}>{shape + ' ' + alienNameFr(w?.alienType).toUpperCase()}</Text> ×
                 {waveCountLabel(w?.alienType, w?.count)}
               </Text>
               <Text
@@ -283,21 +340,53 @@ function DailyCard({ level, cb, textSize }: { level: DailyLevel; cb: boolean; te
         })}
       </View>
       {level.boss ? (
-        <Text style={[styles.small, smFont]}>
-          Rug Mothership :{' '}
-          <Text style={{ color: bossCol }}>
-            {labels.boss ? labels.boss.symbol + ' ' + labels.boss.pct : (level.boss.token?.symbol ?? 'n/d')}
+        <View
+          style={[styles.bossCard, { borderColor: bossCol }]}
+          accessible
+          accessibilityLabel={
+            'Boss Rug Mothership ' +
+            (labels.boss ? labels.boss.symbol + ' ' + labels.boss.pct : (level.boss.token?.symbol ?? 'n/d'))
+          }
+        >
+          <Text style={[styles.bossTitle, { color: bossCol }]}>◆ RUG MOTHERSHIP</Text>
+          <Text style={[styles.bossToken, xsFont, { color: downCol }]} numberOfLines={1}>
+            {labels.boss ? tokenText(labels.boss) : (level.boss.token?.symbol ?? 'n/d')}
           </Text>
-        </Text>
+        </View>
       ) : null}
-      {(level.robotBuffs ?? []).map((b) => (
-        <Text key={b.robot} style={[styles.small, smFont]}>
-          Bonus {b.robot} :{' '}
-          <Text style={{ color: upCol }}>
-            {(b.token?.symbol ?? 'n/d').toUpperCase()} {fmtPct(b.token?.change24h)}
-          </Text>
-        </Text>
-      ))}
+      {buffs.length > 0 ? (
+        <View style={styles.buffs}>
+          {buffs.map((b) => {
+            const info = robotBuffView(b)
+            return (
+              <View
+                key={b.robot}
+                style={[styles.buffCard, { borderColor: upCol }]}
+                accessible
+                accessibilityLabel={'Bonus ' + info.name + ' ' + info.bonusText + ' grâce à ' + info.tokenLine}
+              >
+                <View style={styles.buffTop}>
+                  <RobotIcon type={info.robotType} size={18} />
+                  <Text style={styles.buffName} numberOfLines={1}>
+                    {info.name}
+                  </Text>
+                  <Text style={[styles.buffPct, { color: upCol }]}>{info.bonusText}</Text>
+                </View>
+                <Text
+                  style={[
+                    styles.buffTok,
+                    xsFont,
+                    { color: info.down === false ? upCol : info.down ? downCol : colors.textDim },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {info.tokenLine}
+                </Text>
+              </View>
+            )
+          })}
+        </View>
+      ) : null}
       <Text style={[styles.dim, xsFont]}>
         {level.date} (UTC) · données {level.dataTimestamp ? level.dataTimestamp.slice(0, 16).replace('T', ' ') : 'n/d'}
       </Text>
@@ -306,10 +395,22 @@ function DailyCard({ level, cb, textSize }: { level: DailyLevel; cb: boolean; te
   )
 }
 
-function Kpi({ label, value, color, delay = 0 }: { label: string; value: string; color: string; delay?: number }) {
+function Kpi({
+  label,
+  value,
+  color,
+  delay = 0,
+  hi,
+}: {
+  label: string
+  value: string
+  color: string
+  delay?: number
+  hi: boolean
+}) {
   return (
     <Animated.View
-      entering={FlipInYLeft.delay(delay).duration(sizes.ui3d.flipMs)}
+      entering={hi ? FlipInYLeft.delay(delay).duration(sizes.ui3d.flipMs) : undefined}
       style={styles.kpi}
       accessible
       accessibilityLabel={label + ' ' + value}
@@ -332,7 +433,29 @@ const styles = StyleSheet.create({
   hint: { color: colors.textDim, fontSize: sizes.font.xs },
   start: { color: colors.accent, fontSize: sizes.font.sm, fontWeight: 'bold' },
   attr: { color: colors.accent, fontSize: sizes.font.sm, textDecorationLine: 'underline' },
+  bestStrip: { flexDirection: 'row', gap: space.sm },
+  bestPill: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: colors.panelBorder,
+    borderRadius: sizes.radius / 2,
+    paddingHorizontal: space.sm,
+    paddingVertical: space.xs,
+    backgroundColor: colors.panel,
+    gap: 2,
+  },
+  bestLabel: { color: colors.textDim, fontFamily: fonts.pixel, fontSize: sizes.pixel.xs },
+  bestVal: { fontFamily: fonts.pixel, fontSize: sizes.pixel.sm },
   card: { gap: space.sm },
+  threatBar: {
+    borderWidth: 1,
+    borderLeftWidth: 3,
+    borderRadius: sizes.radius / 2,
+    paddingHorizontal: space.sm,
+    paddingVertical: space.xs,
+    backgroundColor: colors.bg,
+  },
+  threatText: { fontFamily: fonts.pixel, fontSize: sizes.pixel.xs },
   kpis: { flexDirection: 'row', gap: space.sm },
   kpi: {
     flex: 1,
@@ -345,10 +468,10 @@ const styles = StyleSheet.create({
   },
   kpiLabel: { color: colors.textDim, fontFamily: fonts.pixel, fontSize: sizes.pixel.xs },
   kpiValue: { fontFamily: fonts.pixel, fontSize: sizes.pixel.sm },
-  badge: { fontFamily: fonts.pixel, fontSize: sizes.pixel.xs },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
   chip: {
     borderWidth: 1,
+    borderLeftWidth: 3,
     borderRadius: sizes.radius / 2,
     paddingHorizontal: space.sm,
     paddingVertical: space.xs,
@@ -357,6 +480,34 @@ const styles = StyleSheet.create({
   },
   chipHead: { color: colors.text, fontFamily: fonts.pixel, fontSize: sizes.pixel.xs },
   chipTok: { fontSize: sizes.font.xs, marginTop: 2 },
-  small: { color: colors.text, fontSize: sizes.font.sm },
+  bossCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.sm,
+    borderWidth: 1,
+    borderLeftWidth: 3,
+    borderRadius: sizes.radius / 2,
+    paddingHorizontal: space.sm,
+    paddingVertical: space.xs,
+    backgroundColor: colors.bg,
+  },
+  bossTitle: { fontFamily: fonts.pixel, fontSize: sizes.pixel.xs },
+  bossToken: { fontSize: sizes.font.xs, fontWeight: 'bold' },
+  buffs: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
+  buffCard: {
+    flexGrow: 1,
+    minWidth: 112,
+    borderWidth: 1,
+    borderRadius: sizes.radius / 2,
+    paddingHorizontal: space.sm,
+    paddingVertical: space.xs,
+    backgroundColor: colors.bg,
+    gap: 2,
+  },
+  buffTop: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  buffName: { color: colors.text, fontFamily: fonts.pixel, fontSize: sizes.pixel.xs, flexShrink: 1 },
+  buffPct: { fontFamily: fonts.pixel, fontSize: sizes.pixel.xs, marginLeft: 'auto' },
+  buffTok: { fontSize: sizes.font.xs },
   dim: { color: colors.textDim, fontSize: sizes.font.xs },
 })
