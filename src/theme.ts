@@ -467,4 +467,12 @@ export const sizes = {
     lineAnimMs: 240,
     barHeight: 4,
   },
+
+  /** Écran de classement : podium arcade top 3 et barres de score (visuel seul, score inchangé). */
+  leaderboard: {
+    podiumDelayMs: 90,
+    podiumAnimMs: 300,
+    podiumLiftPx: 8,
+    barHeight: 3,
+  },
 } as const

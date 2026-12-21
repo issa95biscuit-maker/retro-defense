@@ -403,3 +403,57 @@ export function breakdownRatio(value: number, total: number): number {
   if (!Number.isFinite(value) || !Number.isFinite(total) || value <= 0 || total <= 0) return 0
   return Math.min(1, value / total)
 }
+
+export interface PodiumBadge {
+  /** Symbole géométrique lisible sans couleur (accessibilité / mode daltonien). */
+  symbol: '★' | '◆' | '▲'
+  tone: 'gold' | 'silver' | 'bronze'
+  label: string
+}
+
+/** Médaille visuelle du podium (rangs 1 à 3) pour l'écran de classement. Purement visuel. */
+export function podiumBadge(rank: number): PodiumBadge | null {
+  if (rank === 1) return { symbol: '★', tone: 'gold', label: '1er' }
+  if (rank === 2) return { symbol: '◆', tone: 'silver', label: '2e' }
+  if (rank === 3) return { symbol: '▲', tone: 'bronze', label: '3e' }
+  return null
+}
+
+/** Ordre d'affichage arcade du podium : [#2, #1, #3] dès 2 joueurs (#1 au centre), sinon [#1]. */
+export function podiumOrder<T extends { rank: number }>(top: readonly T[]): T[] {
+  const first = top.slice(0, 3)
+  if (first.length === 2) return [first[1], first[0]]
+  if (first.length === 3) return [first[1], first[0], first[2]]
+  return [...first]
+}
+
+export interface LeaderboardMySummary {
+  rank: number
+  score: number
+  gapToAbove: number | null
+  aboveRank: number | null
+  text: string
+}
+
+/** Résumé visuel du rang du joueur dans le classement du jour (leader ou écart au rang juste au-dessus). */
+export function leaderboardMySummary(
+  top: readonly { rank: number; wallet: string; score: number }[],
+  wallet: string | null,
+): LeaderboardMySummary | null {
+  if (!wallet) return null
+  const idx = top.findIndex((r) => r.wallet === wallet)
+  if (idx < 0) return null
+  const me = top[idx]
+  if (idx === 0 || me.rank <= 1) {
+    return { rank: me.rank, score: me.score, gapToAbove: null, aboveRank: null, text: '★ LEADER DU JOUR' }
+  }
+  const above = top[idx - 1]
+  const gap = Math.max(0, Math.floor(above.score) - Math.floor(me.score))
+  const text = gap > 0 ? `À ${gap} pts du #${above.rank}` : `À égalité avec #${above.rank}`
+  return { rank: me.rank, score: me.score, gapToAbove: gap, aboveRank: above.rank, text }
+}
+
+/** Part du score d'un joueur par rapport au meilleur score du jour (entre 0 et 1), pour la barre visuelle. */
+export function leaderboardScoreRatio(score: number, topScore: number): number {
+  return breakdownRatio(score, topScore)
+}

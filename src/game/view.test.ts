@@ -11,6 +11,10 @@ import {
   buildShareText,
   recordSummary,
   resultRank,
+  podiumBadge,
+  podiumOrder,
+  leaderboardMySummary,
+  leaderboardScoreRatio,
   cockpitAvailable,
   dateSeed,
   defeatTip,
@@ -473,5 +477,57 @@ describe('breakdownRatio', () => {
     expect(breakdownRatio(0, 1000)).toBe(0)
     expect(breakdownRatio(100, 0)).toBe(0)
     expect(breakdownRatio(Number.NaN, 1000)).toBe(0)
+  })
+})
+
+describe('podiumBadge & podiumOrder (classement, visuel seul)', () => {
+  it('attribue un symbole géométrique distinct aux 3 premières places et null ensuite', () => {
+    expect(podiumBadge(1)).toMatchObject({ symbol: '★', tone: 'gold' })
+    expect(podiumBadge(2)).toMatchObject({ symbol: '◆', tone: 'silver' })
+    expect(podiumBadge(3)).toMatchObject({ symbol: '▲', tone: 'bronze' })
+    expect(podiumBadge(4)).toBeNull()
+    expect(podiumBadge(0)).toBeNull()
+  })
+  it('place le #1 au centre sur le podium dès 2 joueurs', () => {
+    const mk = (rank: number) => ({ rank, wallet: 'w' + rank, score: 1000 - rank * 100 })
+    expect(podiumOrder([mk(1)]).map((r) => r.rank)).toEqual([1])
+    expect(podiumOrder([mk(1), mk(2)]).map((r) => r.rank)).toEqual([2, 1])
+    expect(podiumOrder([mk(1), mk(2), mk(3), mk(4)]).map((r) => r.rank)).toEqual([2, 1, 3])
+    expect(podiumOrder([])).toEqual([])
+  })
+})
+
+describe('leaderboardMySummary & leaderboardScoreRatio', () => {
+  const top = [
+    { rank: 1, wallet: 'alice', score: 2400 },
+    { rank: 2, wallet: 'bob', score: 2150 },
+    { rank: 3, wallet: 'cara', score: 2150 },
+  ]
+  it('met en avant le leader du jour ou l’écart au rang juste au-dessus', () => {
+    expect(leaderboardMySummary(top, 'alice')).toMatchObject({
+      rank: 1,
+      gapToAbove: null,
+      text: '★ LEADER DU JOUR',
+    })
+    expect(leaderboardMySummary(top, 'bob')).toMatchObject({
+      rank: 2,
+      gapToAbove: 250,
+      aboveRank: 1,
+      text: 'À 250 pts du #1',
+    })
+    expect(leaderboardMySummary(top, 'cara')).toMatchObject({
+      rank: 3,
+      gapToAbove: 0,
+      aboveRank: 2,
+      text: 'À égalité avec #2',
+    })
+    expect(leaderboardMySummary(top, 'unknown')).toBeNull()
+    expect(leaderboardMySummary(top, null)).toBeNull()
+  })
+  it('calcule une proportion de barre bornée entre 0 et 1', () => {
+    expect(leaderboardScoreRatio(1200, 2400)).toBeCloseTo(0.5)
+    expect(leaderboardScoreRatio(2400, 2400)).toBe(1)
+    expect(leaderboardScoreRatio(0, 2400)).toBe(0)
+    expect(leaderboardScoreRatio(100, 0)).toBe(0)
   })
 })
