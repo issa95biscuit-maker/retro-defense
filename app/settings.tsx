@@ -9,12 +9,14 @@ import { Panel } from '@/components/panel'
 import { PixelTitle } from '@/components/pixel-title'
 import { Screen } from '@/components/screen'
 import { PROXY_URL } from '@/src/api/proxy'
+import { playSfx } from '@/src/audio/sound'
+import { HELP_ALIENS } from '@/src/help'
 import { haptic } from '@/src/render/haptics'
 import { getSettings, subscribeSettings, updateSettings } from '@/src/settings'
-import { colors, fonts, scaledFont, sizes, space, type TextSize } from '@/src/theme'
+import { colors, fonts, scaledFont, sizes, space, themeColor, type TextSize } from '@/src/theme'
 import { ellipsify } from '@/src/wallet-format'
 
-/** Réglages : vibrations, son (n/d), wallet, mentions, version. Persistés avec AsyncStorage. */
+/** Réglages : audio, vibrations, qualité, accessibilité, wallet, mentions, version. Persistés avec AsyncStorage. */
 export default function SettingsScreen() {
   const router = useRouter()
   const { account, disconnect } = useMobileWallet()
@@ -41,22 +43,28 @@ export default function SettingsScreen() {
       <View style={styles.row}>
         <View style={styles.col}>
           <PixelTitle size="lg">RÉGLAGES</PixelTitle>
-          <Panel>
-            <View style={styles.line}>
-              <Text style={[styles.txt, txtSize]}>Vibrations</Text>
-              <Switch
-                accessibilityLabel="Vibrations"
-                value={haptics}
-                onValueChange={(v) => {
-                  void updateSettings({ haptics: v })
-                  if (v) haptic.test()
-                }}
-                trackColor={{ true: colors.accent, false: colors.switchTrackOff }}
-                thumbColor={colors.text}
-              />
-            </View>
+          <Panel title="AUDIO & RETOUR" tone="accent">
+            <Toggle
+              label="Son"
+              value={st.sound}
+              textSize={st.textSize}
+              onChange={(v) => {
+                void updateSettings({ sound: v })
+                if (v) playSfx('click')
+              }}
+            />
+            <Toggle label="Musique" value={st.music} textSize={st.textSize} onChange={(v) => void updateSettings({ music: v })} />
+            <Toggle
+              label="Vibrations"
+              value={haptics}
+              textSize={st.textSize}
+              onChange={(v) => {
+                void updateSettings({ haptics: v })
+                if (v) haptic.test()
+              }}
+            />
           </Panel>
-          <Panel>
+          <Panel title="AFFICHAGE & ACCESSIBILITÉ" tone="warn">
             <View style={styles.line}>
               <Text style={[styles.txt, txtSize]}>Qualité graphique</Text>
               <View style={styles.seg} accessibilityRole="radiogroup">
@@ -75,8 +83,7 @@ export default function SettingsScreen() {
             <Text style={[styles.dim, dimSize]}>
               Basse : sans brouillard, halos, horizon animé ni reflets (téléphones modestes).
             </Text>
-          </Panel>
-          <Panel>
+            <View style={styles.divider} />
             <Toggle
               label="Mode daltonien"
               value={st.colorblind}
@@ -86,6 +93,19 @@ export default function SettingsScreen() {
             <Text style={[styles.dim, dimSize]}>
               Palette bleu / orange à fort contraste (aliens, hausse/baisse, grille).
             </Text>
+            <View style={styles.swatchRow} accessibilityLabel="Aperçu de la palette active">
+              {HELP_ALIENS.map((a) => {
+                const c = themeColor(a.colorKey, st.colorblind)
+                return (
+                  <View key={a.id} style={[styles.swatch, { borderColor: c }]}>
+                    <Text style={[styles.swatchTxt, { color: c, fontSize: dimSize.fontSize }]}>
+                      {a.symbol} {a.name}
+                    </Text>
+                  </View>
+                )
+              })}
+            </View>
+            <View style={styles.divider} />
             <View style={styles.line}>
               <Text style={[styles.txt, txtSize]}>Taille du texte</Text>
               <View style={styles.seg} accessibilityRole="radiogroup">
@@ -105,22 +125,20 @@ export default function SettingsScreen() {
               Grande : agrandit les textes et indications (+20 %, sans toucher au score).
             </Text>
           </Panel>
-          <Panel>
-            <Toggle label="Son" value={st.sound} textSize={st.textSize} onChange={(v) => void updateSettings({ sound: v })} />
-            <Toggle label="Musique" value={st.music} textSize={st.textSize} onChange={(v) => void updateSettings({ music: v })} />
-          </Panel>
-          <NeonButton
-            small
-            variant="ghost"
-            title="? COMMENT JOUER"
-            accessibilityLabel="Comment jouer"
-            onPress={() => router.push('/help')}
-          />
-          <NeonButton
-            title="RETOUR"
-            variant="ghost"
-            onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
-          />
+          <View style={styles.actions}>
+            <NeonButton
+              small
+              variant="ghost"
+              title="? COMMENT JOUER"
+              accessibilityLabel="Comment jouer"
+              onPress={() => router.push('/help')}
+            />
+            <NeonButton
+              title="RETOUR"
+              variant="ghost"
+              onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+            />
+          </View>
         </View>
         <View style={styles.col}>
           <Panel title="WALLET" tone="magenta">
@@ -179,6 +197,17 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: space.xl },
   col: { flex: 1, gap: space.md },
   line: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md },
+  divider: { height: 1, backgroundColor: colors.panelBorder, marginVertical: space.xs },
+  swatchRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
+  swatch: {
+    borderWidth: 1,
+    borderRadius: sizes.radius,
+    backgroundColor: colors.lane,
+    paddingHorizontal: space.sm,
+    paddingVertical: space.xs,
+  },
+  swatchTxt: { fontWeight: '700' },
+  actions: { flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' },
   txt: { color: colors.text, fontSize: sizes.font.md },
   about: { color: colors.text, fontFamily: fonts.pixel, fontSize: sizes.pixel.xs },
   dim: { color: colors.textDim, fontSize: sizes.font.sm },

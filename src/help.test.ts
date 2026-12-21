@@ -1,5 +1,7 @@
 import { describe, expect, it } from '@jest/globals'
-import { HELP_CARDS, shouldAutoShowHelp } from './help'
+import { GAME_CONFIG } from './game/config'
+import { HELP_ALIENS, HELP_CARDS, HELP_ROBOTS, helpToneColor, shouldAutoShowHelp } from './help'
+import { colors, themeColor } from './theme'
 
 describe('aide « Comment jouer »', () => {
   it('ouverture automatique une seule fois', () => {
@@ -20,5 +22,22 @@ describe('aide « Comment jouer »', () => {
     expect(all).toMatch(/Cockpit/)
     expect(all).toMatch(/15 s/)
     expect(all).not.toMatch(/plante|zombie|tournesol|soleil/i)
+  })
+  it('fiches robots alignées sur GAME_CONFIG', () => {
+    expect(HELP_ROBOTS).toHaveLength(3)
+    const byType = Object.fromEntries(HELP_ROBOTS.map((r) => [r.type, r]))
+    expect(byType.generator.cost).toBe(GAME_CONFIG.robots.generator.cost)
+    expect(byType.laser.cost).toBe(GAME_CONFIG.robots.laser.cost)
+    expect(byType.shield.cost).toBe(GAME_CONFIG.robots.shield.cost)
+    expect(byType.generator.role).toContain(String(GAME_CONFIG.robots.generator.energyAmount))
+    expect(byType.shield.role).toContain(String(GAME_CONFIG.robots.shield.hp))
+  })
+  it('légende des 4 aliens avec symboles distincts et support mode daltonien', () => {
+    expect(HELP_ALIENS).toHaveLength(4)
+    const symbols = new Set(HELP_ALIENS.map((a) => a.symbol))
+    expect(symbols.size).toBe(4)
+    expect(helpToneColor('danger', false)).toBe(colors.danger)
+    expect(helpToneColor('danger', true)).toBe(themeColor('danger', true))
+    expect(helpToneColor('fast', true)).toBe(themeColor('fast', true))
   })
 })
