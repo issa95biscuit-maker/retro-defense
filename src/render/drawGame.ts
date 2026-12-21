@@ -13,6 +13,9 @@ import {
   bossBarFlash,
   bossBarPctText,
   bossHud,
+  cellDeny,
+  cellDenyAlpha,
+  cellPress,
   comboText,
   currentStreak,
   flashAlpha,
@@ -255,7 +258,9 @@ function drawFloor(canvas: SkCanvas, s: GameState, v: BoardView, now: number, se
   if (s.status === 'playing') drawArrivalWarnings(canvas, s, v, now, k)
   if (s.status === 'playing') drawBaseThreats(canvas, s, v, now, k)
   if (selected && s.status === 'playing') drawPlacementGhosts(canvas, s, v, now, selected)
+  if (selected && s.status === 'playing' && !s.paused) drawCellPress(canvas, s, v, now, selected, k)
   if (s.status === 'playing' && !s.paused) drawRecycleCell(canvas, s, now, k)
+  if (s.status === 'playing' && !s.paused) drawCellDeny(canvas, now, k)
   canvas.restore()
 }
 
@@ -336,6 +341,61 @@ function hasHeldRobot(s: GameState): boolean {
     if (r.lane === recycleHold.lane && r.col === recycleHold.col) return true
   }
   return false
+}
+
+/** Case vide sous le doigt : cadre de visée + couleur du robot (ou rouge si bloqué) + ligne de mire du Laser (visuel seul). */
+function drawCellPress(canvas: SkCanvas, s: GameState, v: BoardView, now: number, type: RobotType, k: number): void {
+  if (!cellPress.active) return
+  const { lane, col } = cellPress
+  if (lane < 0 || lane >= v.lanes || col < 0 || col >= v.cols) return
+  for (const r of s.robots) {
+    if (r.lane === lane && r.col === col) return
+  }
+  const p = getPaints()
+  const sh = getShapes()
+  const ok = s.energy >= GAME_CONFIG.robots[type].cost && cooldownRemainingMs(s, type) <= 0
+  const color: ColorKey = ok ? ROBOT_COLOR[type] : 'ghostBad'
+  const inset = 0.05
+  const span = 1 - 2 * inset
+  fillShape(canvas, sh.unitRect, col + inset, lane + inset, span, span, color, F.cellPressFillAlpha)
+  p.stroke.setStrokeWidth(2.6 * k)
+  canvas.drawRect(
+    Skia.XYWHRect(col + inset, lane + inset, span, span),
+    setPaint(p.stroke, color, F.cellPressStrokeAlpha),
+  )
+  // coins de mire pour ancrer la visée sur mobile
+  const tick = 0.16
+  p.line.setStrokeWidth(2.2 * k)
+  setPaint(p.line, 'light', ok ? 0.85 : 0.65)
+  canvas.drawLine(col + 0.12, lane + 0.12, col + 0.12 + tick, lane + 0.12, p.line)
+  canvas.drawLine(col + 0.12, lane + 0.12, col + 0.12, lane + 0.12 + tick, p.line)
+  canvas.drawLine(col + 0.88, lane + 0.88, col + 0.88 - tick, lane + 0.88, p.line)
+  canvas.drawLine(col + 0.88, lane + 0.88, col + 0.88, lane + 0.88 - tick, p.line)
+  // ligne de mire le long du couloir quand un Laser posable est visé
+  if (ok && type === 'laser') {
+    const pulse = 0.7 + 0.3 * Math.sin(now / 120)
+    p.line.setStrokeWidth(2.4 * k)
+    setPaint(p.line, color, F.cellPressLaneAlpha * pulse)
+    canvas.drawLine(col + 0.85, lane + 0.5, v.span, lane + 0.5, p.line)
+  }
+}
+
+/** Éclair de refus directement sur la case touchée (cadre + croix ✕, lisible sans couleur ; visuel seul). */
+function drawCellDeny(canvas: SkCanvas, now: number, k: number): void {
+  const a = cellDenyAlpha(now)
+  if (a <= 0) return
+  const p = getPaints()
+  const sh = getShapes()
+  const inset = 0.05
+  const span = 1 - 2 * inset
+  const { col, lane } = cellDeny
+  fillShape(canvas, sh.unitRect, col + inset, lane + inset, span, span, 'ghostBad', F.cellDenyFillAlpha * a)
+  p.stroke.setStrokeWidth(2.8 * k)
+  canvas.drawRect(Skia.XYWHRect(col + inset, lane + inset, span, span), setPaint(p.stroke, 'ghostBad', a))
+  p.line.setStrokeWidth(2.6 * k)
+  setPaint(p.line, 'ghostBad', a)
+  canvas.drawLine(col + 0.28, lane + 0.28, col + 0.72, lane + 0.72, p.line)
+  canvas.drawLine(col + 0.72, lane + 0.28, col + 0.28, lane + 0.72, p.line)
 }
 
 function drawRecycleCell(canvas: SkCanvas, s: GameState, now: number, k: number): void {

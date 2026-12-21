@@ -521,6 +521,35 @@ export function tankStompImpact(now: number, id: number): number {
   return 1 - phase / F.tankStompImpactZone
 }
 
+// ------------------------------------------------------------------ prévisualisation de case & éclair de refus (visuel seul)
+
+export const cellPress = { active: false, lane: 0, col: 0 }
+export const cellDeny = { lane: 0, col: 0, until: -1e9 }
+
+/** Active la prévisualisation tactile sur une case vide de la grille (visuel seul). */
+export function startCellPress(lane: number, col: number): void {
+  cellPress.active = true
+  cellPress.lane = lane
+  cellPress.col = col
+}
+
+export function cancelCellPress(): void {
+  cellPress.active = false
+}
+
+/** Déclenche un bref éclair de refus directement sur la case touchée (visuel seul). */
+export function registerCellDenied(lane: number, col: number, now: number): void {
+  cellDeny.lane = lane
+  cellDeny.col = col
+  cellDeny.until = now + F.cellDenyMs
+}
+
+/** Intensité 0..1 de l'éclair de refus sur la dernière case refusée (0 si expiré). */
+export function cellDenyAlpha(now: number): number {
+  const a = (cellDeny.until - now) / F.cellDenyMs
+  return a > 0 ? Math.min(a, 1) : 0
+}
+
 // ------------------------------------------------------------------ remise à zéro (nouvelle partie)
 
 export function resetFx(): void {
@@ -536,6 +565,8 @@ export function resetFx(): void {
   shakeState.amp = 0
   tracked.clear()
   cancelRecycleHold()
+  cancelCellPress()
+  cellDeny.until = -1e9
   bossHud.bossId = -1
   bossHud.ratio = 1
   bossHud.trail = 1

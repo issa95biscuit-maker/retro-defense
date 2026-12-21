@@ -46,7 +46,9 @@ import {
 import { CockpitOverlay } from '@/src/render/CockpitOverlay'
 import { drawGame } from '@/src/render/drawGame'
 import {
+  cancelCellPress,
   cancelRecycleHold,
+  registerCellDenied,
   registerKill,
   registerPlaced,
   registerRecycled,
@@ -56,6 +58,7 @@ import {
   spawnParticles,
   spawnPopup,
   spawnRing,
+  startCellPress,
   startRecycleHold,
   streak,
   triggerShake,
@@ -267,6 +270,7 @@ function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void })
     const s = stateRef.current
     if (!s || cockpitOpenRef.current || !cockpitAvailable(s, cockpitUsedRef.current)) return
     cancelRecycleHold()
+    cancelCellPress()
     cockpitUsedRef.current = true
     cockpitOpenRef.current = true
     setCockpitOpen(true)
@@ -530,28 +534,43 @@ function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void })
     const cell = screenToCell(l, now, x, y)
     if (!cell) return
     const r = robotAt(s, cell.lane, cell.col)
-    if (!r) return
-    const refund = Math.floor(GAME_CONFIG.robots[r.type].cost * GAME_CONFIG.recycleRefundRatio)
-    startRecycleHold(cell.lane, cell.col, refund, now)
+    if (r) {
+      cancelCellPress()
+      const refund = Math.floor(GAME_CONFIG.robots[r.type].cost * GAME_CONFIG.recycleRefundRatio)
+      startRecycleHold(cell.lane, cell.col, refund, now)
+    } else {
+      cancelRecycleHold()
+      startCellPress(cell.lane, cell.col)
+    }
+  }
+
+  function onPressOut() {
+    cancelRecycleHold()
+    cancelCellPress()
   }
 
   function onTap(x: number, y: number) {
     cancelRecycleHold()
+    cancelCellPress()
     const l = layoutRef.current
     const s = stateRef.current
     if (!l || !s) return
-    const cell = screenToCell(l, performance.now(), x, y)
+    const now = performance.now()
+    const cell = screenToCell(l, now, x, y)
     if (!cell) return
     if (robotAt(s, cell.lane, cell.col)) {
+      haptic.denied()
+      registerCellDenied(cell.lane, cell.col, now)
       showToast(actionFailureText('occupied'))
       return
     }
     const r = placeRobot(s, selected, cell.lane, cell.col)
     if (r.ok) {
       stateRef.current = r.state
-      handleEvents(r.events, performance.now())
+      handleEvents(r.events, now)
     } else {
       haptic.denied()
+      registerCellDenied(cell.lane, cell.col, now)
       triggerDenyFeedback(selected, r.reason)
       const deficit = r.reason === 'energy' ? energyDeficit(s.energy, GAME_CONFIG.robots[selected].cost) : 0
       showToast(deficit > 0 ? `${actionFailureText('energy')} (manque ${deficit} ⚡)` : actionFailureText(r.reason))
@@ -560,6 +579,7 @@ function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void })
 
   function onLongPress(x: number, y: number) {
     cancelRecycleHold()
+    cancelCellPress()
     const l = layoutRef.current
     const s = stateRef.current
     if (!l || !s) return
@@ -578,6 +598,7 @@ function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void })
 
   function togglePause() {
     cancelRecycleHold()
+    cancelCellPress()
     const s = stateRef.current
     if (s && s.status === 'playing') stateRef.current = setPaused(s, !s.paused)
   }
@@ -682,7 +703,7 @@ function GameView({ setup, onRestart }: { setup: Setup; onRestart: () => void })
           onLayout={onCanvasLayout}
           delayLongPress={G.longPressMs}
           onPressIn={(e) => onPressIn(e.nativeEvent.locationX, e.nativeEvent.locationY)}
-          onPressOut={cancelRecycleHold}
+          onPressOut={onPressOut}
           onPress={(e) => onTap(e.nativeEvent.locationX, e.nativeEvent.locationY)}
           onLongPress={(e) => onLongPress(e.nativeEvent.locationX, e.nativeEvent.locationY)}
         >

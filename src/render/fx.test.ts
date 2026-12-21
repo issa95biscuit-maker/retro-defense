@@ -4,6 +4,10 @@ import * as path from 'path'
 import { sizes } from '@/src/theme'
 import {
   bossBarFlash,
+  cancelCellPress,
+  cellDeny,
+  cellDenyAlpha,
+  cellPress,
   bossBarPctText,
   bossHud,
   cancelRecycleHold,
@@ -26,6 +30,7 @@ import {
   popups,
   recycleHold,
   recycleHoldProgress,
+  registerCellDenied,
   registerKill,
   registerRecycled,
   resetFx,
@@ -34,6 +39,7 @@ import {
   shakeOffset,
   spawnParticles,
   spawnPopup,
+  startCellPress,
   startRecycleHold,
   streak,
   sweepTracked,
@@ -214,7 +220,7 @@ describe('jauge d’appui long de recyclage', () => {
   it('la grille branche onPressIn et onPressOut sur la jauge de recyclage', () => {
     const game = fs.readFileSync(path.join(__dirname, '..', '..', 'app', 'game.tsx'), 'utf8')
     expect(game).toContain('startRecycleHold(cell.lane, cell.col, refund, now)')
-    expect(game).toContain('onPressOut={cancelRecycleHold}')
+    expect(game).toContain('onPressOut={onPressOut}')
   })
 })
 
@@ -392,5 +398,38 @@ describe('signature visuelle des aliens Volants et Tanks', () => {
     expect(draw).toContain('flyerHoverPulse(now, a.id)')
     expect(draw).toContain('tankArmorStage(a.hp, a.maxHp)')
     expect(draw).toContain('tankStompImpact(now, a.id)')
+  })
+})
+
+describe('prévisualisation de case au toucher & éclair de refus', () => {
+  it('active, met à jour et annule proprement la prévisualisation de case', () => {
+    resetFx()
+    expect(cellPress.active).toBe(false)
+    startCellPress(2, 4)
+    expect(cellPress).toEqual({ active: true, lane: 2, col: 4 })
+    cancelCellPress()
+    expect(cellPress.active).toBe(false)
+  })
+
+  it("déclenche un éclair de refus qui décroît de 1 à 0 sur cellDenyMs et se réinitialise", () => {
+    resetFx()
+    expect(cellDenyAlpha(1000)).toBe(0)
+    registerCellDenied(1, 3, 1000)
+    expect(cellDeny.lane).toBe(1)
+    expect(cellDeny.col).toBe(3)
+    expect(cellDenyAlpha(1000)).toBeCloseTo(1, 5)
+    expect(cellDenyAlpha(1000 + F.cellDenyMs / 2)).toBeCloseTo(0.5, 5)
+    expect(cellDenyAlpha(1000 + F.cellDenyMs)).toBe(0)
+    resetFx()
+    expect(cellDenyAlpha(1000)).toBe(0)
+  })
+
+  it('est branché dans drawGame.ts et app/game.tsx sans toucher au score', () => {
+    const draw = fs.readFileSync(path.join(__dirname, 'drawGame.ts'), 'utf8')
+    const game = fs.readFileSync(path.join(__dirname, '..', '..', 'app', 'game.tsx'), 'utf8')
+    expect(draw).toContain('drawCellPress(canvas, s, v, now, selected, k)')
+    expect(draw).toContain('drawCellDeny(canvas, now, k)')
+    expect(game).toContain('startCellPress(cell.lane, cell.col)')
+    expect(game).toContain('registerCellDenied(cell.lane, cell.col, now)')
   })
 })

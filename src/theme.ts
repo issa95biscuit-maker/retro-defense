@@ -358,6 +358,12 @@ export const sizes = {
       tankStompImpactZone: 0.24, // fraction basse de la foulée où l'onde de sol se déclenche
       tankArmorStage1: 0.6, // sous 60 % de PV : blindage fissuré
       tankArmorStage2: 0.3, // sous 30 % de PV : blindage percé + pulsation critique
+      // prévisualisation de case au toucher & éclair de refus sur la grille (visuel seul, 60 fps sans allocation)
+      cellPressFillAlpha: 0.34,
+      cellPressStrokeAlpha: 0.95,
+      cellPressLaneAlpha: 0.45, // ligne de mire sur le couloir quand un Laser est visé
+      cellDenyMs: 320,
+      cellDenyFillAlpha: 0.38,
     },
     /** Durée max d'une frame pour le pas de simulation (après une mise en arrière-plan). */
     maxFrameMs: 250,
