@@ -18,6 +18,8 @@ import {
   laserOverheatPulse,
   shieldCriticalPulse,
   shieldWearStage,
+  fastDashPulse,
+  fastStretchX,
   flyerHoverPulse,
   tankArmorStage,
   tankStompImpact,
@@ -431,5 +433,35 @@ describe('prévisualisation de case au toucher & éclair de refus', () => {
     expect(draw).toContain('drawCellDeny(canvas, now, k)')
     expect(game).toContain('startCellPress(cell.lane, cell.col)')
     expect(game).toContain('registerCellDenied(cell.lane, cell.col, now)')
+  })
+})
+
+describe('signature visuelle des aliens Rapides (traînée de vitesse & dash)', () => {
+  it('déclenche une impulsion de dash bornée dans [0, 1] avec pic au milieu de la fenêtre et repos hors fenêtre', () => {
+    const period = F.fastDashPeriodMs
+    const midDash = period * (F.fastDashDuty / 2)
+    const outsideDash = period * (F.fastDashDuty + 0.15)
+    expect(fastDashPulse(0, 0)).toBeCloseTo(0, 5)
+    expect(fastDashPulse(midDash, 0)).toBeCloseTo(1, 5)
+    expect(fastDashPulse(outsideDash, 0)).toBe(0)
+    // déphasage par id : deux aliens Rapides ne dashent pas en même temps
+    expect(fastDashPulse(midDash, 0)).not.toBeCloseTo(fastDashPulse(midDash, 1), 3)
+  })
+
+  it("borne l'étirement horizontal de la soucoupe entre 1 et 1 + fastStretchAmount", () => {
+    expect(fastStretchX(0)).toBe(1)
+    expect(fastStretchX(-0.5)).toBe(1)
+    expect(fastStretchX(0.5)).toBeCloseTo(1 + F.fastStretchAmount * 0.5, 5)
+    expect(fastStretchX(1)).toBeCloseTo(1 + F.fastStretchAmount, 5)
+    expect(fastStretchX(2)).toBeCloseTo(1 + F.fastStretchAmount, 5)
+  })
+
+  it('est branché dans drawGame.ts et skiaKit.ts sans toucher au score', () => {
+    const draw = fs.readFileSync(path.join(__dirname, 'drawGame.ts'), 'utf8')
+    const kit = fs.readFileSync(path.join(__dirname, 'skiaKit.ts'), 'utf8')
+    expect(draw).toContain('fastDashPulse(now, a.id)')
+    expect(draw).toContain('fastStretchX(dash)')
+    expect(draw).toContain('sh.fastChevron')
+    expect(kit).toContain('fastChevron:')
   })
 })

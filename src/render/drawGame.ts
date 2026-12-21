@@ -18,6 +18,8 @@ import {
   cellPress,
   comboText,
   currentStreak,
+  fastDashPulse,
+  fastStretchX,
   flashAlpha,
   flyerHoverPulse,
   generatorCharge,
@@ -738,18 +740,56 @@ function drawAlien(
     if (fl > 0) flashShape(canvas, sh.tank, x, y, scale, fl * 0.8)
   } else {
     const bob = Math.sin(now / 90 + a.id) * 0.04 * cs
-    p.line.setStrokeWidth(2)
+    const dash = fastDashPulse(now, a.id)
+    const stretchX = fastStretchX(dash)
+    const squashY = 1 - 0.04 * dash
+    // lignes de vitesse dynamiques, plus longues et lumineuses en plein dash
+    p.line.setStrokeWidth(2 + dash * 0.8)
     for (let i = 0; i < F.speedLines; i++) {
       const k = (now / 160 + i * 0.37 + a.id * 0.11) % 1
       const ly = y + (i - (F.speedLines - 1) / 2) * 0.11 * cs
-      setPaint(p.line, color, 0.5 * (1 - k))
-      canvas.drawLine(x + (0.3 + k * 0.1) * cs, ly, x + (0.45 + k * 0.4) * cs, ly, p.line)
+      setPaint(p.line, color, (0.45 + 0.35 * dash) * (1 - k))
+      canvas.drawLine(x + (0.28 + k * 0.1) * cs, ly, x + (0.45 + (0.4 + 0.28 * dash) * k) * cs, ly, p.line)
     }
     shadow(canvas, x, floorY + 0.3 * cs, cs, 0.2, hi)
     y += bob
-    drawVolume(canvas, sh.fast, x, y, scale, color, stroke, layers, hi)
-    fillShape(canvas, sh.fastEyes, x, y, scale, scale, 'alienEye', 1)
-    if (fl > 0) flashShape(canvas, sh.fast, x, y, scale, fl * 0.8)
+    // images rémanentes (traînée fantôme) derrière la soucoupe
+    const ghosts = hi ? F.fastAfterimages : 1
+    for (let g = ghosts; g >= 1; g--) {
+      const gx = x + g * F.fastAfterimageStep * (0.75 + 0.45 * dash) * cs
+      const alpha = (0.18 + 0.22 * dash) / g
+      canvas.save()
+      canvas.translate(gx, y)
+      canvas.scale(scale * stretchX, scale * squashY)
+      canvas.drawPath(sh.fast, setPaint(p.fill, color, alpha))
+      canvas.restore()
+    }
+    // propulseur arrière et chevrons de vitesse << (lisible sans couleur)
+    const jetX = x + 0.32 * scale * stretchX
+    if (hi) {
+      canvas.drawCircle(jetX, y, scale * (0.075 + 0.045 * dash), setPaint(p.fill, color, 0.38 + 0.32 * dash))
+    }
+    canvas.drawCircle(jetX, y, scale * (0.036 + 0.024 * dash), setPaint(p.fill, 'hitFlash', 0.65 + 0.35 * dash))
+    canvas.save()
+    canvas.translate(x + 0.04 * dash * cs, y)
+    canvas.scale(scale, scale)
+    p.stroke.setStrokeWidth((stroke * (0.85 + 0.25 * dash)) / scale)
+    canvas.drawPath(sh.fastChevron, setPaint(p.stroke, color, 0.35 + 0.55 * dash))
+    canvas.restore()
+    // soucoupe avec léger étirement horizontal pendant l'impulsion de dash
+    if (dash > 0) {
+      canvas.save()
+      canvas.translate(x, y)
+      canvas.scale(stretchX, squashY)
+      drawVolume(canvas, sh.fast, 0, 0, scale, color, stroke, layers, hi)
+      fillShape(canvas, sh.fastEyes, 0, 0, scale, scale, 'alienEye', 1)
+      if (fl > 0) flashShape(canvas, sh.fast, 0, 0, scale, fl * 0.8)
+      canvas.restore()
+    } else {
+      drawVolume(canvas, sh.fast, x, y, scale, color, stroke, layers, hi)
+      fillShape(canvas, sh.fastEyes, x, y, scale, scale, 'alienEye', 1)
+      if (fl > 0) flashShape(canvas, sh.fast, x, y, scale, fl * 0.8)
+    }
   }
   if (a.hp < a.maxHp) hpBar(canvas, x, y, cs, a.hp / a.maxHp, 'hpAlien')
 }

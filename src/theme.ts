@@ -358,6 +358,12 @@ export const sizes = {
       tankStompImpactZone: 0.24, // fraction basse de la foulée où l'onde de sol se déclenche
       tankArmorStage1: 0.6, // sous 60 % de PV : blindage fissuré
       tankArmorStage2: 0.3, // sous 30 % de PV : blindage percé + pulsation critique
+      // signature visuelle des aliens Rapides : traînée fantôme, propulseur et chevrons de dash (visuel seul, 60 fps sans allocation)
+      fastDashPeriodMs: 520, // période d'une impulsion de dash (déphasée par id)
+      fastDashDuty: 0.42, // fraction du cycle où l'élan de vitesse culmine
+      fastAfterimages: 2, // silhouettes fantômes derrière la soucoupe (1 en qualité réduite)
+      fastAfterimageStep: 0.16, // écart en fraction de case entre chaque image rémanente
+      fastStretchAmount: 0.14, // étirement horizontal maximal de la soucoupe en plein dash
       // prévisualisation de case au toucher & éclair de refus sur la grille (visuel seul, 60 fps sans allocation)
       cellPressFillAlpha: 0.34,
       cellPressStrokeAlpha: 0.95,

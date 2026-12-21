@@ -521,6 +521,25 @@ export function tankStompImpact(now: number, id: number): number {
   return 1 - phase / F.tankStompImpactZone
 }
 
+// ------------------------------------------------------------------ signature visuelle aliens Rapides (visuel seul)
+
+/**
+ * Impulsion périodique de dash 0..1 d'un alien Rapide (déphasée par id).
+ * Vaut 0 en croisière et décrit une arche douce 0 -> 1 -> 0 pendant la fenêtre de dash.
+ */
+export function fastDashPulse(now: number, id: number): number {
+  const raw = now / F.fastDashPeriodMs + id * 0.37
+  const phase = ((raw % 1) + 1) % 1
+  if (phase >= F.fastDashDuty) return 0
+  return Math.sin((phase / F.fastDashDuty) * Math.PI)
+}
+
+/** Facteur d'étirement horizontal de la soucoupe Rapide selon l'intensité de dash (1 à 1 + fastStretchAmount). */
+export function fastStretchX(dash: number): number {
+  const clamped = dash <= 0 ? 0 : dash >= 1 ? 1 : dash
+  return 1 + F.fastStretchAmount * clamped
+}
+
 // ------------------------------------------------------------------ prévisualisation de case & éclair de refus (visuel seul)
 
 export const cellPress = { active: false, lane: 0, col: 0 }
