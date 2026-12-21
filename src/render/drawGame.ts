@@ -13,22 +13,45 @@ import {
   bossBarFlash,
   bossBarPctText,
   bossHud,
+  bossKill,
+  bossKillBarAlpha,
+  bossKillFlashAlpha,
+  bossKillProgress,
+  bossKillWaveProgress,
+  bossSpawn,
+  bossSpawnBorderAlpha,
+  bossSpawnProgress,
+  bossSpawnWaveProgress,
   cellDeny,
   cellDenyAlpha,
   cellPress,
   comboText,
   currentStreak,
+  fastDashPulse,
+  fastStretchX,
   flashAlpha,
   flyerHoverPulse,
   generatorCharge,
   tankArmorStage,
   tankStompImpact,
   generatorSurge,
+  laserBeamPulseProgress,
+  laserImpactPulse,
   laserOverheatPulse,
+  laserTargetElevationOffset,
   shieldCriticalPulse,
   shieldWearStage,
   trackedHeat,
   updateLaserHeat,
+  victoryBorderAlpha,
+  victoryFlashAlpha,
+  victoryFx,
+  victoryProgress,
+  victoryWaveProgress,
+  waveClearProgress,
+  waveClearSweepX,
+  wavePulseProgress,
+  wavePulseSweepX,
   particleAt,
   particles,
   popScale,
@@ -163,8 +186,19 @@ export function drawGame(canvas: SkCanvas, s: GameState, v: BoardView, now: numb
   }
   if ((frameNo & 31) === 0) sweepTracked(frameNo)
 
-  drawFx(canvas, s, v, now)
+  drawFx(canvas, s, v, now, hi)
   canvas.restore()
+
+  const bossFlash = bossKillFlashAlpha(now)
+  if (bossFlash > 0) {
+    fillShape(canvas, getShapes().unitRect, 0, 0, v.width, v.height, 'hitFlash', bossFlash)
+  }
+  const vicFlash = victoryFlashAlpha(now)
+  if (vicFlash > 0) {
+    fillShape(canvas, getShapes().unitRect, 0, 0, v.width, v.height, 'gold', vicFlash)
+  }
+  drawBossSpawnAlert(canvas, v, now)
+  drawVictoryFrame(canvas, v, now)
 
   drawBossBar(canvas, s, v, now, opts.bossLabel)
   drawCombo(canvas, v, now)
@@ -255,6 +289,9 @@ function drawFloor(canvas: SkCanvas, s: GameState, v: BoardView, now: number, se
   p.line.setStrokeWidth(G.baseLineWidth * k)
   setPaint(p.line, 'baseLine', pulse)
   canvas.drawLine(0, 0, 0, v.lanes, p.line)
+  if (s.status === 'playing') drawWavePulse(canvas, v, now, k)
+  if (s.status === 'playing') drawWaveClear(canvas, v, now, k)
+  if (s.status === 'playing') drawBossSpawnFloor(canvas, v, now, k)
   if (s.status === 'playing') drawArrivalWarnings(canvas, s, v, now, k)
   if (s.status === 'playing') drawBaseThreats(canvas, s, v, now, k)
   if (selected && s.status === 'playing') drawPlacementGhosts(canvas, s, v, now, selected)
@@ -262,6 +299,94 @@ function drawFloor(canvas: SkCanvas, s: GameState, v: BoardView, now: number, se
   if (s.status === 'playing' && !s.paused) drawRecycleCell(canvas, s, now, k)
   if (s.status === 'playing' && !s.paused) drawCellDeny(canvas, now, k)
   canvas.restore()
+}
+
+/** Balayage néon sur la grille au départ d'une vague (droite → gauche, visuel seul sans allocation). */
+function drawWavePulse(canvas: SkCanvas, v: BoardView, now: number, k: number): void {
+  const prog = wavePulseProgress(now)
+  if (prog < 0) return
+  const p = getPaints()
+  const sh = getShapes()
+  const frontX = wavePulseSweepX(prog, v.span)
+  const fade = Math.sin(prog * Math.PI)
+  const bandX = Math.max(0, frontX)
+  const bandW = Math.min(F.wavePulseBandCells, v.span - bandX)
+  if (bandW > 0.01) {
+    fillShape(canvas, sh.unitRect, bandX, 0, bandW, v.lanes, 'warn', F.wavePulseAlpha * fade)
+  }
+  // ligne de front lumineuse
+  p.line.setStrokeWidth(2.6 * k)
+  setPaint(p.line, 'hitFlash', 0.65 * fade)
+  canvas.drawLine(frontX, 0, frontX, v.lanes, p.line)
+  p.line.setStrokeWidth(5.5 * k)
+  setPaint(p.line, 'warn', 0.35 * fade)
+  canvas.drawLine(frontX, 0, frontX, v.lanes, p.line)
+  // halo bref sur la zone d'arrivée à droite
+  if (prog < 0.45) {
+    const zone = Math.max(v.span - v.cols, 0.3)
+    const za = (1 - prog / 0.45) * 0.32
+    fillShape(canvas, sh.unitRect, v.cols, 0, zone, v.lanes, 'warn', za)
+  }
+}
+
+/** Balayage défensif gauche → droite lorsqu'une vague est repoussée + éclat de la ligne de base (visuel seul, sans allocation). */
+function drawWaveClear(canvas: SkCanvas, v: BoardView, now: number, k: number): void {
+  const prog = waveClearProgress(now)
+  if (prog < 0) return
+  const p = getPaints()
+  const sh = getShapes()
+  const frontX = waveClearSweepX(prog, v.span)
+  const fade = Math.sin(prog * Math.PI)
+  const bandX = Math.max(0, frontX - F.waveClearBandCells)
+  const bandW = Math.min(frontX, v.span) - bandX
+  if (bandW > 0.01) {
+    fillShape(canvas, sh.unitRect, bandX, 0, bandW, v.lanes, 'accent', F.waveClearAlpha * fade)
+  }
+  // ligne de front lumineuse (accent + cœur blanc lisible sans couleur)
+  p.line.setStrokeWidth(5.5 * k)
+  setPaint(p.line, 'accent', 0.42 * fade)
+  canvas.drawLine(frontX, 0, frontX, v.lanes, p.line)
+  p.line.setStrokeWidth(1.8 * k)
+  setPaint(p.line, 'hitFlash', 0.72 * fade)
+  canvas.drawLine(frontX, 0, frontX, v.lanes, p.line)
+  // éclat bref sur la ligne de base au moment où le secteur redevient calme
+  if (prog < 0.45) {
+    const ba = (1 - prog / 0.45) * 0.75
+    p.line.setStrokeWidth(G.baseLineWidth * 3.8 * k)
+    setPaint(p.line, 'accent', ba * 0.4)
+    canvas.drawLine(0, 0, 0, v.lanes, p.line)
+    p.line.setStrokeWidth(G.baseLineWidth * 1.4 * k)
+    setPaint(p.line, 'hitFlash', ba)
+    canvas.drawLine(0, 0, 0, v.lanes, p.line)
+  }
+}
+
+/** Couloir mis en alerte à l'arrivée du Boss (bande pulsée + double chevron « au bord droit, lisible sans couleur). */
+function drawBossSpawnFloor(canvas: SkCanvas, v: BoardView, now: number, k: number): void {
+  const prog = bossSpawnProgress(now)
+  if (prog < 0) return
+  const lane = bossSpawn.lane
+  if (lane < 0 || lane >= v.lanes) return
+  const p = getPaints()
+  const sh = getShapes()
+  const fade = 1 - prog
+  const pulse = 0.45 + 0.55 * Math.abs(Math.sin(prog * Math.PI * 3))
+  const alpha = fade * pulse
+  fillShape(canvas, sh.unitRect, 0, lane + 0.03, v.span, 0.94, 'boss', 0.24 * alpha)
+  p.line.setStrokeWidth(2.2 * k)
+  setPaint(p.line, 'boss', 0.85 * alpha)
+  canvas.drawLine(0, lane + 0.03, v.span, lane + 0.03, p.line)
+  canvas.drawLine(0, lane + 0.97, v.span, lane + 0.97, p.line)
+  // double chevron pointé vers la base sur le bord d'apparition
+  const zone = Math.max(v.span - v.cols, 0.3)
+  const h = 0.24
+  p.line.setStrokeWidth(3.2 * k)
+  setPaint(p.line, 'hitFlash', 0.9 * alpha)
+  for (let i = 0; i < 2; i++) {
+    const cx = v.cols + zone * (0.25 + i * 0.32)
+    canvas.drawLine(cx + h * 0.75, lane + 0.5 - h, cx, lane + 0.5, p.line)
+    canvas.drawLine(cx, lane + 0.5, cx + h * 0.75, lane + 0.5 + h, p.line)
+  }
 }
 
 /**
@@ -572,24 +697,60 @@ function drawBeam(canvas: SkCanvas, s: GameState, r: Robot, v: BoardView, now: n
   const t = laserTarget(s, r)
   if (!t) return
   const p = getPaints()
+  const sh = getShapes()
   const heat = trackedHeat(r.id)
+  const beamColor: ColorKey = heat >= F.laserOverheatStart ? 'gold' : 'laserBeam'
   projectPoint(v, r.col + 0.9, r.lane + 0.5, P)
   projectPoint(v, t.x, r.lane + 0.5, Q)
   const y0 = P.y - V.standLift * P.s - 0.02 * P.s
-  const y1 = Q.y - V.standLift * Q.s - 0.02 * Q.s
+  const y1 = Q.y - laserTargetElevationOffset(t.type) * Q.s
   const flicker = 0.75 + 0.25 * Math.sin(now / 40)
   if (hi) {
     p.glow.setStrokeWidth(G.beamGlowWidth * (1 + 0.2 * heat))
-    canvas.drawLine(P.x, y0, Q.x, y1, setPaint(p.glow, 'laserBeam', 0.7 * flicker))
+    canvas.drawLine(P.x, y0, Q.x, y1, setPaint(p.glow, beamColor, 0.7 * flicker))
   } else {
     p.line.setStrokeWidth(G.beamGlowWidth * (1 + 0.15 * heat))
-    canvas.drawLine(P.x, y0, Q.x, y1, setPaint(p.line, 'laserBeam', G.beamGlowAlpha * flicker))
+    canvas.drawLine(P.x, y0, Q.x, y1, setPaint(p.line, beamColor, G.beamGlowAlpha * flicker))
   }
   p.line.setStrokeWidth(G.beamWidth)
-  canvas.drawLine(P.x, y0, Q.x, y1, setPaint(p.line, 'laserBeam', flicker))
+  canvas.drawLine(P.x, y0, Q.x, y1, setPaint(p.line, beamColor, flicker))
   p.line.setStrokeWidth(1)
   canvas.drawLine(P.x, y0, Q.x, y1, setPaint(p.line, 'hitFlash', (0.7 + 0.25 * heat) * flicker))
-  canvas.drawCircle(Q.x, y1, Q.s * (0.07 + 0.03 * heat) * (0.7 + 0.6 * flicker), setPaint(p.fill, 'hitFlash', 0.85))
+
+  // impulsions d'énergie qui filent du canon vers la cible (zéro allocation)
+  const dx = Q.x - P.x
+  const dy = y1 - y0
+  const pulseCount = hi ? F.beamPulseCount : 1
+  for (let i = 0; i < pulseCount; i++) {
+    const k1 = laserBeamPulseProgress(now, r.id, i, pulseCount, heat)
+    const k0 = Math.max(0, k1 - F.beamPulseLengthFrac)
+    const ax = P.x + dx * k0
+    const ay = y0 + dy * k0
+    const bx = P.x + dx * k1
+    const by = y0 + dy * k1
+    p.line.setStrokeWidth(G.beamWidth * (1.45 + 0.35 * heat))
+    canvas.drawLine(ax, ay, bx, by, setPaint(p.line, beamColor, 0.9))
+    p.line.setStrokeWidth(1.8)
+    canvas.drawLine(ax, ay, bx, by, setPaint(p.line, 'hitFlash', 0.95))
+  }
+
+  // étoile d'impact tournante et cœur incandescent sur le point de contact
+  const impact = laserImpactPulse(now, t.id, heat)
+  const starR = Q.s * F.beamImpactStarScale * (0.75 + 0.45 * impact)
+  if (hi) {
+    canvas.drawCircle(Q.x, y1, starR * 0.85, setPaint(p.fill, beamColor, 0.3 + 0.28 * impact))
+  }
+  canvas.save()
+  canvas.translate(Q.x, y1)
+  canvas.rotate(((now / 14) + t.id * 43) % 360, 0, 0)
+  canvas.scale(starR, starR)
+  p.stroke.setStrokeWidth((G.strokeWidth * 0.85) / starR)
+  canvas.drawPath(sh.laserImpactStar, setPaint(p.stroke, beamColor, 0.72 + 0.28 * impact))
+  canvas.scale(0.58, 0.58)
+  p.stroke.setStrokeWidth((G.strokeWidth * 0.65) / (starR * 0.58))
+  canvas.drawPath(sh.laserImpactStar, setPaint(p.stroke, 'hitFlash', 0.8 + 0.2 * impact))
+  canvas.restore()
+  canvas.drawCircle(Q.x, y1, Q.s * (0.065 + 0.03 * heat) * (0.75 + 0.5 * impact), setPaint(p.fill, 'hitFlash', 0.92))
 }
 
 /**
@@ -738,26 +899,237 @@ function drawAlien(
     if (fl > 0) flashShape(canvas, sh.tank, x, y, scale, fl * 0.8)
   } else {
     const bob = Math.sin(now / 90 + a.id) * 0.04 * cs
-    p.line.setStrokeWidth(2)
+    const dash = fastDashPulse(now, a.id)
+    const stretchX = fastStretchX(dash)
+    const squashY = 1 - 0.04 * dash
+    // lignes de vitesse dynamiques, plus longues et lumineuses en plein dash
+    p.line.setStrokeWidth(2 + dash * 0.8)
     for (let i = 0; i < F.speedLines; i++) {
       const k = (now / 160 + i * 0.37 + a.id * 0.11) % 1
       const ly = y + (i - (F.speedLines - 1) / 2) * 0.11 * cs
-      setPaint(p.line, color, 0.5 * (1 - k))
-      canvas.drawLine(x + (0.3 + k * 0.1) * cs, ly, x + (0.45 + k * 0.4) * cs, ly, p.line)
+      setPaint(p.line, color, (0.45 + 0.35 * dash) * (1 - k))
+      canvas.drawLine(x + (0.28 + k * 0.1) * cs, ly, x + (0.45 + (0.4 + 0.28 * dash) * k) * cs, ly, p.line)
     }
     shadow(canvas, x, floorY + 0.3 * cs, cs, 0.2, hi)
     y += bob
-    drawVolume(canvas, sh.fast, x, y, scale, color, stroke, layers, hi)
-    fillShape(canvas, sh.fastEyes, x, y, scale, scale, 'alienEye', 1)
-    if (fl > 0) flashShape(canvas, sh.fast, x, y, scale, fl * 0.8)
+    // images rémanentes (traînée fantôme) derrière la soucoupe
+    const ghosts = hi ? F.fastAfterimages : 1
+    for (let g = ghosts; g >= 1; g--) {
+      const gx = x + g * F.fastAfterimageStep * (0.75 + 0.45 * dash) * cs
+      const alpha = (0.18 + 0.22 * dash) / g
+      canvas.save()
+      canvas.translate(gx, y)
+      canvas.scale(scale * stretchX, scale * squashY)
+      canvas.drawPath(sh.fast, setPaint(p.fill, color, alpha))
+      canvas.restore()
+    }
+    // propulseur arrière et chevrons de vitesse << (lisible sans couleur)
+    const jetX = x + 0.32 * scale * stretchX
+    if (hi) {
+      canvas.drawCircle(jetX, y, scale * (0.075 + 0.045 * dash), setPaint(p.fill, color, 0.38 + 0.32 * dash))
+    }
+    canvas.drawCircle(jetX, y, scale * (0.036 + 0.024 * dash), setPaint(p.fill, 'hitFlash', 0.65 + 0.35 * dash))
+    canvas.save()
+    canvas.translate(x + 0.04 * dash * cs, y)
+    canvas.scale(scale, scale)
+    p.stroke.setStrokeWidth((stroke * (0.85 + 0.25 * dash)) / scale)
+    canvas.drawPath(sh.fastChevron, setPaint(p.stroke, color, 0.35 + 0.55 * dash))
+    canvas.restore()
+    // soucoupe avec léger étirement horizontal pendant l'impulsion de dash
+    if (dash > 0) {
+      canvas.save()
+      canvas.translate(x, y)
+      canvas.scale(stretchX, squashY)
+      drawVolume(canvas, sh.fast, 0, 0, scale, color, stroke, layers, hi)
+      fillShape(canvas, sh.fastEyes, 0, 0, scale, scale, 'alienEye', 1)
+      if (fl > 0) flashShape(canvas, sh.fast, 0, 0, scale, fl * 0.8)
+      canvas.restore()
+    } else {
+      drawVolume(canvas, sh.fast, x, y, scale, color, stroke, layers, hi)
+      fillShape(canvas, sh.fastEyes, x, y, scale, scale, 'alienEye', 1)
+      if (fl > 0) flashShape(canvas, sh.fast, x, y, scale, fl * 0.8)
+    }
   }
   if (a.hp < a.maxHp) hpBar(canvas, x, y, cs, a.hp / a.maxHp, 'hpAlien')
 }
 
 // ------------------------------------------------------------------ effets
-function drawFx(canvas: SkCanvas, s: GameState, v: BoardView, now: number): void {
+const BOSS_WAVE_COLORS = ['hitFlash', 'gold', 'boss'] as const
+
+function drawBossKillFx(canvas: SkCanvas, v: BoardView, now: number, hi: boolean): void {
+  const prog = bossKillProgress(now)
+  if (prog < 0) return
   const p = getPaints()
   const sh = getShapes()
+  projectPoint(v, bossKill.x, bossKill.y, P)
+  const cs = P.s
+  const liftY = P.y - 0.45 * cs
+
+  // 3 ondes de choc échelonnées (sol + altitude de la soucoupe)
+  for (let i = 0; i < F.bossKillWaveCount; i++) {
+    const wp = bossKillWaveProgress(now, i)
+    if (wp < 0) continue
+    const eased = 1 - (1 - wp) * (1 - wp)
+    const radius = cs * F.bossKillWaveMaxRadius * (0.35 + 0.65 * eased) * (0.85 + i * 0.22)
+    const cy = i === 1 ? liftY : P.y - V.standLift * cs
+    const squash = i === 1 ? 0.56 : 0.48
+    const color = BOSS_WAVE_COLORS[i % BOSS_WAVE_COLORS.length]
+    const alpha = (1 - wp) * (i === 0 ? 0.95 : 0.85)
+    canvas.save()
+    canvas.translate(P.x, cy)
+    canvas.scale(radius, radius * squash)
+    p.stroke.setStrokeWidth((G.strokeWidth * (i === 2 ? 2.6 : 2.1)) / radius)
+    canvas.drawPath(sh.ring, setPaint(p.stroke, color, alpha))
+    if (wp < 0.28) {
+      canvas.drawPath(sh.ring, setPaint(p.fill, 'hitFlash', (0.28 - wp) * 1.1))
+    }
+    canvas.restore()
+  }
+
+  // rayons d'explosion arcade émanant de la soucoupe (zéro allocation)
+  const rayCount = hi ? F.bossKillRays : Math.max(6, Math.floor(F.bossKillRays * 0.6))
+  const rayAlpha = (1 - prog) * (1 - prog)
+  if (rayAlpha > 0.02) {
+    const inner = cs * (0.18 + 0.55 * prog)
+    const outer = cs * (0.32 + F.bossKillRayRadius * Math.sqrt(prog))
+    p.stroke.setStrokeWidth(Math.max(1.5, G.strokeWidth * (1.6 - 0.8 * prog)))
+    for (let i = 0; i < rayCount; i++) {
+      const ang = (i / rayCount) * Math.PI * 2 + prog * 0.45
+      const cos = Math.cos(ang)
+      const sin = Math.sin(ang) * 0.62
+      const color = i % 2 === 0 ? 'gold' : 'hitFlash'
+      canvas.drawLine(
+        P.x + cos * inner,
+        liftY + sin * inner,
+        P.x + cos * outer,
+        liftY + sin * outer,
+        setPaint(p.stroke, color, rayAlpha * (i % 2 === 0 ? 0.9 : 0.7)),
+      )
+    }
+  }
+}
+
+/** Faisceau warp vertical et ondes de portail à l'arrivée du Boss (visuel seul, 60 fps sans allocation). */
+function drawBossSpawnFx(canvas: SkCanvas, v: BoardView, now: number, hi: boolean): void {
+  const prog = bossSpawnProgress(now)
+  if (prog < 0) return
+  const p = getPaints()
+  const sh = getShapes()
+  projectPoint(v, bossSpawn.x, bossSpawn.lane + 0.5, P)
+  const cs = P.s
+  const liftY = P.y - 0.45 * cs
+
+  // faisceau de téléportation vertical qui se resserre et s'efface
+  if (prog < 0.72) {
+    const bt = prog / 0.72
+    const beamAlpha = (1 - bt) * (1 - bt)
+    const beamW = cs * (0.72 - 0.46 * bt)
+    fillShape(canvas, sh.unitRect, P.x - beamW / 2, 0, beamW, P.y, 'boss', 0.32 * beamAlpha)
+    if (hi) {
+      const coreW = beamW * 0.34
+      fillShape(canvas, sh.unitRect, P.x - coreW / 2, 0, coreW, P.y, 'hitFlash', 0.48 * beamAlpha)
+    }
+  }
+
+  // ondes de portail échelonnées au sol et à altitude de la soucoupe
+  for (let i = 0; i < F.bossSpawnWaveCount; i++) {
+    const wp = bossSpawnWaveProgress(now, i)
+    if (wp < 0) continue
+    const eased = 1 - (1 - wp) * (1 - wp)
+    const radius = cs * F.bossSpawnWaveMaxRadius * (0.28 + 0.72 * eased) * (0.85 + i * 0.25)
+    const cy = i === 1 ? liftY : P.y - V.standLift * cs
+    const squash = i === 1 ? 0.56 : 0.48
+    const color = i === 0 ? 'hitFlash' : 'boss'
+    const alpha = (1 - wp) * 0.9
+    canvas.save()
+    canvas.translate(P.x, cy)
+    canvas.scale(radius, radius * squash)
+    p.stroke.setStrokeWidth((G.strokeWidth * 2.1) / radius)
+    canvas.drawPath(sh.ring, setPaint(p.stroke, color, alpha))
+    canvas.restore()
+  }
+}
+
+/** Bordure d'alerte arcade sur le pourtour de l'écran à l'arrivée du Boss (compatible daltonien). */
+function drawBossSpawnAlert(canvas: SkCanvas, v: BoardView, now: number): void {
+  const a = bossSpawnBorderAlpha(now)
+  if (a <= 0.005) return
+  const sh = getShapes()
+  const b = F.bossSpawnBorderPx
+  fillShape(canvas, sh.unitRect, 0, 0, v.width, b, 'boss', a)
+  fillShape(canvas, sh.unitRect, 0, v.height - b, v.width, b, 'boss', a)
+  fillShape(canvas, sh.unitRect, 0, b, b, Math.max(0, v.height - b * 2), 'boss', a * 0.85)
+  fillShape(canvas, sh.unitRect, v.width - b, b, b, Math.max(0, v.height - b * 2), 'boss', a * 0.85)
+}
+
+/** Ondes de choc et rayons lumineux rotatifs au centre du plateau lors de la Victoire (visuel seul, 60 fps sans allocation). */
+function drawVictoryFx(canvas: SkCanvas, v: BoardView, now: number, hi: boolean): void {
+  const prog = victoryProgress(now)
+  if (prog < 0) return
+  const p = getPaints()
+  const sh = getShapes()
+  projectPoint(v, victoryFx.cx, victoryFx.cy, P)
+  const cs = P.s
+  const cy = P.y - V.standLift * cs
+
+  // 2 ondes de célébration échelonnées
+  for (let i = 0; i < F.victoryWaveCount; i++) {
+    const wp = victoryWaveProgress(now, i)
+    if (wp < 0) continue
+    const eased = 1 - (1 - wp) * (1 - wp)
+    const radius = cs * F.victoryWaveMaxRadius * (0.22 + 0.78 * eased) * (0.85 + i * 0.22)
+    const color = i === 0 ? 'accent' : 'gold'
+    const alpha = (1 - wp) * 0.85
+    canvas.save()
+    canvas.translate(P.x, cy)
+    canvas.scale(radius, radius * 0.5)
+    p.stroke.setStrokeWidth((G.strokeWidth * 2.2) / radius)
+    canvas.drawPath(sh.ring, setPaint(p.stroke, color, alpha))
+    canvas.restore()
+  }
+
+  // rayons lumineux rotatifs depuis le centre du plateau
+  const rayFade = prog < 0.15 ? prog / 0.15 : 1 - (prog - 0.15) / 0.85
+  if (rayFade > 0.02) {
+    const count = hi ? F.victoryRays : Math.ceil(F.victoryRays / 2)
+    const spin = prog * 0.9
+    const inner = cs * (0.25 + 0.35 * prog)
+    const outer = cs * F.victoryRayRadius * (0.55 + 0.45 * prog)
+    p.stroke.setStrokeWidth(G.strokeWidth * (hi ? 1.7 : 1.3))
+    for (let i = 0; i < count; i++) {
+      const ang = spin + (i / count) * TAU
+      const cos = Math.cos(ang)
+      const sin = Math.sin(ang) * 0.55
+      const color = i % 2 === 0 ? 'accent' : 'gold'
+      canvas.drawLine(
+        P.x + cos * inner,
+        cy + sin * inner,
+        P.x + cos * outer,
+        cy + sin * outer,
+        setPaint(p.stroke, color, rayFade * 0.65),
+      )
+    }
+  }
+}
+
+/** Cadre arcade pulsé en bord d'écran pendant la célébration de Victoire (compatible daltonien). */
+function drawVictoryFrame(canvas: SkCanvas, v: BoardView, now: number): void {
+  const a = victoryBorderAlpha(now)
+  if (a <= 0.005) return
+  const sh = getShapes()
+  const b = F.victoryBorderPx
+  fillShape(canvas, sh.unitRect, 0, 0, v.width, b, 'accent', a)
+  fillShape(canvas, sh.unitRect, 0, v.height - b, v.width, b, 'accent', a)
+  fillShape(canvas, sh.unitRect, 0, b, b, Math.max(0, v.height - b * 2), 'gold', a * 0.9)
+  fillShape(canvas, sh.unitRect, v.width - b, b, b, Math.max(0, v.height - b * 2), 'gold', a * 0.9)
+}
+
+function drawFx(canvas: SkCanvas, s: GameState, v: BoardView, now: number, hi: boolean): void {
+  const p = getPaints()
+  const sh = getShapes()
+  drawBossSpawnFx(canvas, v, now, hi)
+  drawBossKillFx(canvas, v, now, hi)
+  drawVictoryFx(canvas, v, now, hi)
   // ondes de choc à plat sur le sol (ellipses en perspective)
   for (const f of rings) {
     if (!f.active) continue
@@ -834,7 +1206,34 @@ function drawBossBar(canvas: SkCanvas, s: GameState, v: BoardView, now: number, 
       break
     }
   }
-  if (!boss) return
+  if (!boss) {
+    const deadA = bossKillBarAlpha(now)
+    if (deadA <= 0) return
+    const p = getPaints()
+    const sh = getShapes()
+    const bw = Math.min(Math.max(v.width * F.bossBarWidthFrac, F.bossBarMinWidth), v.width * F.bossBarMaxFrac)
+    const left = (v.width - bw) / 2
+    const barH = F.bossBarHeight
+    const labelY = F.bossBarFont + 4
+    const barTop = labelY + 4
+    const f = getFont(F.bossBarFont)
+    if (f) {
+      const title = bossLabel ?? 'RUG MOTHERSHIP'
+      canvas.drawText(title, left + 1, labelY + 1, setPaint(p.fill, 'hpBack', 0.95 * deadA), f)
+      canvas.drawText(title, left, labelY, setPaint(p.fill, 'gold', deadA), f)
+      const pct = '0%'
+      const pw = textWidth(f, F.bossBarFont, pct)
+      const px = left + bw - pw
+      canvas.drawText(pct, px + 1, labelY + 1, setPaint(p.fill, 'hpBack', 0.95 * deadA), f)
+      canvas.drawText(pct, px, labelY, setPaint(p.fill, 'hitFlash', deadA), f)
+    }
+    fillShape(canvas, sh.unitRect, left - 2, barTop - 2, bw + 4, barH + 4, 'gold', deadA)
+    fillShape(canvas, sh.unitRect, left - 1, barTop - 1, bw + 2, barH + 2, 'hpBack', 0.94 * deadA)
+    if (deadA > 0.55) {
+      fillShape(canvas, sh.unitRect, left, barTop, bw, barH, 'hitFlash', (deadA - 0.55) * 1.6)
+    }
+    return
+  }
   updateBossBar(boss.id, boss.hp, boss.maxHp, now)
   const p = getPaints()
   const sh = getShapes()

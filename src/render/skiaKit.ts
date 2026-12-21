@@ -83,12 +83,14 @@ export interface Shapes {
   laser: SkPath
   laserEye: SkPath
   laserReticle: SkPath
+  laserImpactStar: SkPath
   shield: SkPath
   shieldMarks: SkPath
   shieldCracks1: SkPath
   shieldCracks2: SkPath
   fast: SkPath
   fastEyes: SkPath
+  fastChevron: SkPath
   tank: SkPath
   tankEyes: SkPath
   tankArmor: SkPath
@@ -163,6 +165,17 @@ export function getShapes(): Shapes {
       .lineTo(-1, 1)
       .lineTo(-1, 0.55)
       .detach(),
+    // Étoile d'impact laser (4 branches principales + 4 étincelles diagonales, rayon 1, lisible sans couleur)
+    laserImpactStar: B()
+      .moveTo(-1, 0)
+      .lineTo(1, 0)
+      .moveTo(0, -1)
+      .lineTo(0, 1)
+      .moveTo(-0.62, -0.62)
+      .lineTo(0.62, 0.62)
+      .moveTo(-0.62, 0.62)
+      .lineTo(0.62, -0.62)
+      .detach(),
     // Bouclier : grand panneau vertical
     shield: B()
       .addRRect(RR(-0.18, -0.4, 0.36, 0.8, 0.12))
@@ -210,6 +223,15 @@ export function getShapes(): Shapes {
       .lineTo(0.24, 0.24)
       .detach(),
     fastEyes: B().addCircle(-0.05, -0.1, 0.03).addCircle(0.05, -0.1, 0.03).detach(),
+    // Chevrons de vitesse << derrière la soucoupe Rapide (lisible sans couleur)
+    fastChevron: B()
+      .moveTo(0.48, -0.14)
+      .lineTo(0.38, 0)
+      .lineTo(0.48, 0.14)
+      .moveTo(0.62, -0.11)
+      .lineTo(0.54, 0)
+      .lineTo(0.62, 0.11)
+      .detach(),
     // Tank : hexagone blindé + mandibules
     tank: hex.detach(),
     tankEyes: B().addCircle(-0.12, -0.06, 0.05).addCircle(0.06, -0.06, 0.05).addCircle(-0.03, 0.08, 0.04).detach(),

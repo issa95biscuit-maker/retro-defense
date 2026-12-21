@@ -10,19 +10,36 @@ import {
   cellPress,
   bossBarPctText,
   bossHud,
+  bossKill,
+  bossKillBarAlpha,
+  bossKillFlashAlpha,
+  bossKillProgress,
+  bossKillWaveProgress,
+  bossSpawn,
+  bossSpawnBorderAlpha,
+  bossSpawnProgress,
+  bossSpawnWaveProgress,
   cancelRecycleHold,
   currentStreak,
   flashAlpha,
   generatorCharge,
   generatorSurge,
+  laserBeamPulseProgress,
+  laserImpactPulse,
   laserOverheatPulse,
+  laserTargetElevationOffset,
   shieldCriticalPulse,
   shieldWearStage,
+  fastDashPulse,
+  fastStretchX,
   flyerHoverPulse,
   tankArmorStage,
   tankStompImpact,
   trackedHeat,
   updateLaserHeat,
+  wavePulse,
+  wavePulseProgress,
+  wavePulseSweepX,
   particleAt,
   particles,
   popScale,
@@ -33,6 +50,7 @@ import {
   registerCellDenied,
   registerKill,
   registerRecycled,
+  registerVictory,
   resetFx,
   rings,
   setFxQuality,
@@ -45,8 +63,19 @@ import {
   sweepTracked,
   track,
   trackedCount,
+  triggerBossSpawn,
   triggerShake,
+  triggerWaveClear,
+  triggerWavePulse,
   updateBossBar,
+  victoryBorderAlpha,
+  victoryFlashAlpha,
+  victoryFx,
+  victoryProgress,
+  victoryWaveProgress,
+  waveClear,
+  waveClearProgress,
+  waveClearSweepX,
 } from './fx'
 
 const F = sizes.game.fx
@@ -431,5 +460,257 @@ describe('prévisualisation de case au toucher & éclair de refus', () => {
     expect(draw).toContain('drawCellDeny(canvas, now, k)')
     expect(game).toContain('startCellPress(cell.lane, cell.col)')
     expect(game).toContain('registerCellDenied(cell.lane, cell.col, now)')
+  })
+})
+
+describe('signature visuelle des aliens Rapides (traînée de vitesse & dash)', () => {
+  it('déclenche une impulsion de dash bornée dans [0, 1] avec pic au milieu de la fenêtre et repos hors fenêtre', () => {
+    const period = F.fastDashPeriodMs
+    const midDash = period * (F.fastDashDuty / 2)
+    const outsideDash = period * (F.fastDashDuty + 0.15)
+    expect(fastDashPulse(0, 0)).toBeCloseTo(0, 5)
+    expect(fastDashPulse(midDash, 0)).toBeCloseTo(1, 5)
+    expect(fastDashPulse(outsideDash, 0)).toBe(0)
+    // déphasage par id : deux aliens Rapides ne dashent pas en même temps
+    expect(fastDashPulse(midDash, 0)).not.toBeCloseTo(fastDashPulse(midDash, 1), 3)
+  })
+
+  it("borne l'étirement horizontal de la soucoupe entre 1 et 1 + fastStretchAmount", () => {
+    expect(fastStretchX(0)).toBe(1)
+    expect(fastStretchX(-0.5)).toBe(1)
+    expect(fastStretchX(0.5)).toBeCloseTo(1 + F.fastStretchAmount * 0.5, 5)
+    expect(fastStretchX(1)).toBeCloseTo(1 + F.fastStretchAmount, 5)
+    expect(fastStretchX(2)).toBeCloseTo(1 + F.fastStretchAmount, 5)
+  })
+
+  it('est branché dans drawGame.ts et skiaKit.ts sans toucher au score', () => {
+    const draw = fs.readFileSync(path.join(__dirname, 'drawGame.ts'), 'utf8')
+    const kit = fs.readFileSync(path.join(__dirname, 'skiaKit.ts'), 'utf8')
+    expect(draw).toContain('fastDashPulse(now, a.id)')
+    expect(draw).toContain('fastStretchX(dash)')
+    expect(draw).toContain('sh.fastChevron')
+    expect(kit).toContain('fastChevron:')
+  })
+})
+
+describe('retour visuel des faisceaux laser et impacts', () => {
+  it('fait progresser les impulsions dans [0, 1), les espace et accélère avec la chauffe', () => {
+    const p0 = laserBeamPulseProgress(100, 1, 0, 2, 0)
+    const p1 = laserBeamPulseProgress(100, 1, 1, 2, 0)
+    expect(p0).toBeGreaterThanOrEqual(0)
+    expect(p0).toBeLessThan(1)
+    expect(p1).toBeGreaterThanOrEqual(0)
+    expect(p1).toBeLessThan(1)
+    // deux impulsions sont déphasées d'un demi-cycle
+    const diff = Math.abs(p1 - p0)
+    expect(Math.min(diff, 1 - diff)).toBeCloseTo(0.5, 5)
+    // deux robots distincts sont déphasés
+    expect(laserBeamPulseProgress(100, 1, 0, 2, 0)).not.toBeCloseTo(laserBeamPulseProgress(100, 2, 0, 2, 0), 3)
+    // la chauffe accélère le défilement sur un même pas de temps
+    const dt = 40
+    const coldStep = (laserBeamPulseProgress(dt, 0, 0, 1, 0) - laserBeamPulseProgress(0, 0, 0, 1, 0) + 1) % 1
+    const hotStep = (laserBeamPulseProgress(dt, 0, 0, 1, 1) - laserBeamPulseProgress(0, 0, 0, 1, 1) + 1) % 1
+    expect(hotStep).toBeGreaterThan(coldStep)
+  })
+
+  it("vise plus haut pour les Volants et le Boss que pour les aliens au sol", () => {
+    const ground = laserTargetElevationOffset('fast')
+    expect(laserTargetElevationOffset('tank')).toBe(ground)
+    expect(laserTargetElevationOffset('flyer')).toBeGreaterThan(ground)
+    expect(laserTargetElevationOffset('boss')).toBeGreaterThan(ground)
+  })
+
+  it("borne l'étincelle d'impact dans [0, 1] et l'amplifie avec la chauffe", () => {
+    const cold = laserImpactPulse(500, 3, 0)
+    const hot = laserImpactPulse(500, 3, 1)
+    expect(cold).toBeGreaterThanOrEqual(0)
+    expect(cold).toBeLessThanOrEqual(1)
+    expect(hot).toBeGreaterThanOrEqual(cold)
+    expect(hot).toBeLessThanOrEqual(1)
+  })
+
+  it('est branché dans drawGame.ts et skiaKit.ts sans toucher au score', () => {
+    const draw = fs.readFileSync(path.join(__dirname, 'drawGame.ts'), 'utf8')
+    const skia = fs.readFileSync(path.join(__dirname, 'skiaKit.ts'), 'utf8')
+    expect(draw).toContain('laserBeamPulseProgress(now, r.id, i, pulseCount, heat)')
+    expect(draw).toContain('laserTargetElevationOffset(t.type)')
+    expect(draw).toContain('laserImpactPulse(now, t.id, heat)')
+    expect(draw).toContain('sh.laserImpactStar')
+    expect(skia).toContain('laserImpactStar:')
+  })
+})
+
+describe('séquence de destruction du boss (ondes échelonnées, flash et barre 0 %)', () => {
+  it('déclenche la séquence sur registerKill(boss=true), progresse dans [0, 1) puis s’éteint', () => {
+    expect(bossKillProgress(1000)).toBe(-1)
+    registerKill(1000, 6.2, 2, 'boss', true)
+    expect(bossKill.active).toBe(true)
+    expect(bossKill.x).toBeCloseTo(6.2, 5)
+    expect(bossKill.y).toBeCloseTo(2.5, 5)
+    expect(bossKillProgress(1000)).toBeCloseTo(0, 5)
+    expect(bossKillProgress(1000 + F.bossKillMs / 2)).toBeCloseTo(0.5, 5)
+    expect(bossKillProgress(1000 + F.bossKillMs)).toBe(-1)
+    expect(bossKill.active).toBe(false)
+  })
+
+  it('échelonne les 3 ondes de choc avec bossKillWaveStepMs et les borne à [0, 1)', () => {
+    registerKill(2000, 5, 1, 'boss', true)
+    expect(bossKillWaveProgress(2000, 0)).toBeCloseTo(0, 5)
+    expect(bossKillWaveProgress(2000, 1)).toBe(-1)
+    expect(bossKillWaveProgress(2000, 2)).toBe(-1)
+    const t1 = 2000 + F.bossKillWaveStepMs + 10
+    expect(bossKillWaveProgress(t1, 0)).toBeGreaterThan(bossKillWaveProgress(t1, 1))
+    expect(bossKillWaveProgress(t1, 1)).toBeGreaterThan(0)
+    expect(bossKillWaveProgress(t1, 2)).toBe(-1)
+    const t2 = 2000 + 2 * F.bossKillWaveStepMs + 10
+    expect(bossKillWaveProgress(t2, 2)).toBeGreaterThan(0)
+    expect(bossKillWaveProgress(t2, 1)).toBeGreaterThan(bossKillWaveProgress(t2, 2))
+    expect(bossKillWaveProgress(t2, -1)).toBe(-1)
+    expect(bossKillWaveProgress(t2, F.bossKillWaveCount)).toBe(-1)
+  })
+
+  it('décroît le flash d’écran et la barre 0 %, émet des particules multi-couleurs et se réinitialise', () => {
+    registerKill(3000, 4, 3, 'boss', true)
+    expect(bossKillFlashAlpha(3000)).toBeCloseTo(F.bossKillFlashAlpha, 5)
+    expect(bossKillFlashAlpha(3000 + F.bossKillFlashMs / 2)).toBeCloseTo(F.bossKillFlashAlpha * 0.25, 5)
+    expect(bossKillFlashAlpha(3000 + F.bossKillFlashMs)).toBe(0)
+
+    expect(bossKillBarAlpha(3000)).toBeCloseTo(1, 5)
+    expect(bossKillBarAlpha(3000 + F.bossKillBarMs / 2)).toBeCloseTo(0.5, 5)
+    expect(bossKillBarAlpha(3000 + F.bossKillBarMs)).toBe(0)
+
+    const activeColors = new Set(particles.filter((p) => p.active).map((p) => p.color))
+    expect(activeColors.has('boss')).toBe(true)
+    expect(activeColors.has('gold')).toBe(true)
+    expect(activeColors.has('hitFlash')).toBe(true)
+
+    resetFx()
+    expect(bossKill.active).toBe(false)
+    expect(bossKillFlashAlpha(3000)).toBe(0)
+    expect(bossKillBarAlpha(3000)).toBe(0)
+  })
+
+  it('est branché dans drawGame.ts sans toucher au score ni au moteur', () => {
+    const draw = fs.readFileSync(path.join(__dirname, 'drawGame.ts'), 'utf8')
+    expect(draw).toContain('drawBossKillFx(canvas, v, now, hi)')
+    expect(draw).toContain('bossKillWaveProgress(now, i)')
+    expect(draw).toContain('bossKillFlashAlpha(now)')
+    expect(draw).toContain('bossKillBarAlpha(now)')
+  })
+})
+
+describe('transition de vague & arrivée du Boss (visuel seul)', () => {
+  beforeEach(() => resetFx())
+
+  it('balaie la grille de droite à gauche sur wavePulseMs puis se désactive', () => {
+    expect(wavePulseProgress(1000)).toBe(-1)
+    triggerWavePulse(1000)
+    expect(wavePulse.active).toBe(true)
+    expect(wavePulseProgress(1000)).toBeCloseTo(0, 5)
+    expect(wavePulseSweepX(0, 9.5)).toBeCloseTo(9.5, 5)
+    const mid = wavePulseProgress(1000 + F.wavePulseMs / 2)
+    expect(mid).toBeCloseTo(0.5, 5)
+    expect(wavePulseSweepX(mid, 9.5)).toBeCloseTo(9.5 * 0.25, 5)
+    expect(wavePulseSweepX(1, 9.5)).toBeCloseTo(0, 5)
+    expect(wavePulseProgress(1000 + F.wavePulseMs)).toBe(-1)
+    expect(wavePulse.active).toBe(false)
+  })
+
+  it("déclenche l'arrivée du Boss avec portails échelonnés, bordure d'alerte, particules et remise à zéro", () => {
+    expect(bossSpawnProgress(2000)).toBe(-1)
+    expect(bossSpawnBorderAlpha(2000)).toBe(0)
+    triggerBossSpawn(2, 9.3, 2000)
+    expect(bossSpawn).toEqual({ active: true, lane: 2, x: 9.3, start: 2000 })
+    expect(bossSpawnProgress(2000)).toBeCloseTo(0, 5)
+    expect(bossSpawnWaveProgress(2000, 0)).toBeCloseTo(0, 5)
+    expect(bossSpawnWaveProgress(2000, 1)).toBe(-1)
+    const t1 = 2000 + F.bossSpawnWaveStepMs + 10
+    expect(bossSpawnWaveProgress(t1, 0)).toBeGreaterThan(bossSpawnWaveProgress(t1, 1))
+    expect(bossSpawnWaveProgress(t1, 1)).toBeGreaterThan(0)
+    expect(bossSpawnWaveProgress(t1, -1)).toBe(-1)
+    expect(bossSpawnWaveProgress(t1, F.bossSpawnWaveCount)).toBe(-1)
+
+    const border = bossSpawnBorderAlpha(2000 + F.bossSpawnMs * 0.25)
+    expect(border).toBeGreaterThan(0)
+    expect(border).toBeLessThanOrEqual(F.bossSpawnBorderAlpha)
+    expect(bossSpawnBorderAlpha(2000 + F.bossSpawnMs)).toBe(0)
+    expect(particles.some((p) => p.active && p.color === 'boss')).toBe(true)
+
+    resetFx()
+    expect(wavePulse.active).toBe(false)
+    expect(bossSpawn.active).toBe(false)
+    expect(bossSpawnBorderAlpha(2000)).toBe(0)
+  })
+
+  it('est branché dans drawGame.ts et app/game.tsx sans toucher au score ni au moteur', () => {
+    const draw = fs.readFileSync(path.join(__dirname, 'drawGame.ts'), 'utf8')
+    const game = fs.readFileSync(path.join(__dirname, '..', '..', 'app', 'game.tsx'), 'utf8')
+    expect(draw).toContain('drawWavePulse(canvas, v, now, k)')
+    expect(draw).toContain('drawBossSpawnFloor(canvas, v, now, k)')
+    expect(draw).toContain('drawBossSpawnFx(canvas, v, now, hi)')
+    expect(draw).toContain('drawBossSpawnAlert(canvas, v, now)')
+    expect(game).toContain('triggerWavePulse(now)')
+    expect(game).toContain('triggerBossSpawn(')
+  })
+})
+
+describe('fin de vague repoussée & célébration de Victoire (visuel seul)', () => {
+  beforeEach(() => resetFx())
+
+  it('balaie la grille de gauche à droite sur waveClearMs puis se désactive', () => {
+    expect(waveClearProgress(1000)).toBe(-1)
+    triggerWaveClear(1000)
+    expect(waveClear.active).toBe(true)
+    expect(waveClearProgress(1000)).toBeCloseTo(0, 5)
+    expect(waveClearSweepX(0, 9.5)).toBeCloseTo(0, 5)
+    const mid = waveClearProgress(1000 + F.waveClearMs / 2)
+    expect(mid).toBeCloseTo(0.5, 5)
+    expect(waveClearSweepX(mid, 9.5)).toBeCloseTo(9.5 * 0.75, 5)
+    expect(waveClearSweepX(1, 9.5)).toBeCloseTo(9.5, 5)
+    expect(waveClearProgress(1000 + F.waveClearMs)).toBe(-1)
+    expect(waveClear.active).toBe(false)
+  })
+
+  it('déclenche la célébration de Victoire (ondes échelonnées, flash doré, cadre pulsé, anneaux) et se réinitialise', () => {
+    expect(victoryProgress(2000)).toBe(-1)
+    expect(victoryFlashAlpha(2000)).toBe(0)
+    expect(victoryBorderAlpha(2000)).toBe(0)
+
+    registerVictory(2000, 9, 5)
+    expect(victoryFx).toEqual({ active: true, start: 2000, cx: 4.5, cy: 2.5 })
+    expect(victoryProgress(2000)).toBeCloseTo(0, 5)
+    expect(victoryFlashAlpha(2000)).toBeCloseTo(F.victoryFlashAlpha, 5)
+    expect(victoryFlashAlpha(2000 + F.victoryFlashMs / 2)).toBeCloseTo(F.victoryFlashAlpha * 0.25, 5)
+    expect(victoryFlashAlpha(2000 + F.victoryFlashMs)).toBe(0)
+
+    expect(victoryWaveProgress(2000, 0)).toBeCloseTo(0, 5)
+    expect(victoryWaveProgress(2000, 1)).toBe(-1)
+    const t1 = 2000 + F.victoryWaveStepMs + 10
+    expect(victoryWaveProgress(t1, 0)).toBeGreaterThan(victoryWaveProgress(t1, 1))
+    expect(victoryWaveProgress(t1, 1)).toBeGreaterThan(0)
+    expect(victoryWaveProgress(t1, -1)).toBe(-1)
+    expect(victoryWaveProgress(t1, F.victoryWaveCount)).toBe(-1)
+
+    const border = victoryBorderAlpha(2000 + F.victoryFxMs * 0.25)
+    expect(border).toBeGreaterThan(0)
+    expect(border).toBeLessThanOrEqual(F.victoryBorderAlpha)
+    expect(victoryBorderAlpha(2000 + F.victoryFxMs)).toBe(0)
+    expect(rings.filter((r) => r.active).length).toBeGreaterThanOrEqual(2)
+
+    resetFx()
+    expect(waveClear.active).toBe(false)
+    expect(victoryFx.active).toBe(false)
+    expect(victoryFlashAlpha(2000)).toBe(0)
+    expect(victoryBorderAlpha(2000)).toBe(0)
+  })
+
+  it('est branché dans drawGame.ts et app/game.tsx sans toucher au score ni au moteur', () => {
+    const draw = fs.readFileSync(path.join(__dirname, 'drawGame.ts'), 'utf8')
+    const game = fs.readFileSync(path.join(__dirname, '..', '..', 'app', 'game.tsx'), 'utf8')
+    expect(draw).toContain('drawWaveClear(canvas, v, now, k)')
+    expect(draw).toContain('drawVictoryFx(canvas, v, now, hi)')
+    expect(draw).toContain('drawVictoryFrame(canvas, v, now)')
+    expect(draw).toContain('victoryFlashAlpha(now)')
+    expect(game).toContain('triggerWaveClear(now)')
   })
 })

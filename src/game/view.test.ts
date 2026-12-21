@@ -7,7 +7,14 @@ import {
   actionFailureText,
   tokenText,
   boardA11yLabel,
+  breakdownRatio,
   buildShareText,
+  recordSummary,
+  resultRank,
+  podiumBadge,
+  podiumOrder,
+  leaderboardMySummary,
+  leaderboardScoreRatio,
   cockpitAvailable,
   dateSeed,
   defeatTip,
@@ -395,5 +402,132 @@ describe('tokenText', () => {
     expect(tokenText({ symbol: 'BONK', pct: '-12.00 %', down: true })).toBe('BONK ▼ -12.00 %')
     expect(tokenText({ symbol: 'JUP', pct: '+3.10 %', down: false })).toBe('JUP ▲ +3.10 %')
     expect(tokenText({ symbol: 'WIF', pct: 'n/d', down: null })).toBe('WIF n/d')
+  })
+})
+
+describe('resultRank (écran de résultats, visuel seul)', () => {
+  it('attribue S, A ou B en victoire selon le score', () => {
+    expect(resultRank({ victory: true, score: 2600, waves: 6, totalWaves: 6 })).toMatchObject({
+      grade: 'S',
+      symbol: '★',
+      stars: '★★★',
+      tone: 'gold',
+    })
+    expect(resultRank({ victory: true, score: 1500, waves: 6, totalWaves: 6 })).toMatchObject({
+      grade: 'A',
+      symbol: '◆',
+      stars: '★★☆',
+      tone: 'accent',
+    })
+    expect(resultRank({ victory: true, score: 900, waves: 3, totalWaves: 3 })).toMatchObject({
+      grade: 'B',
+      symbol: '▲',
+      stars: '★☆☆',
+      tone: 'up',
+    })
+  })
+  it('attribue B sur une défaite tardive (>= 60 % des vagues) et C sinon', () => {
+    expect(resultRank({ victory: false, score: 800, waves: 4, totalWaves: 6 }).grade).toBe('B')
+    expect(resultRank({ victory: false, score: 200, waves: 2, totalWaves: 6 })).toMatchObject({
+      grade: 'C',
+      symbol: '●',
+      stars: '☆☆☆',
+      tone: 'warn',
+    })
+  })
+  it('gère les entrées non finies ou nulles sans lever d’erreur', () => {
+    expect(resultRank({ victory: false, score: Number.NaN, waves: 0, totalWaves: 0 }).grade).toBe('C')
+  })
+})
+
+describe('recordSummary (badge record, visuel seul)', () => {
+  it('affiche le gain quand un précédent record est battu', () => {
+    expect(recordSummary({ best: 1850, previous: 1500, isNew: true }, 1850)).toEqual({
+      kind: 'new',
+      delta: 350,
+      text: '★ NOUVEAU RECORD (+350 pts) ★',
+    })
+  })
+  it('affiche un premier record sans écart chiffré', () => {
+    expect(recordSummary({ best: 900, previous: null, isNew: true }, 900)).toEqual({
+      kind: 'new',
+      delta: null,
+      text: '★ NOUVEAU RECORD ★',
+    })
+  })
+  it('affiche l’écart restant ou l’égalité quand le record tient', () => {
+    expect(recordSummary({ best: 2000, previous: 2000, isNew: false }, 1650)).toEqual({
+      kind: 'best',
+      remaining: 350,
+      text: 'Meilleur : 2000 pts (à 350 pts)',
+    })
+    expect(recordSummary({ best: 2000, previous: 2000, isNew: false }, 2000)).toEqual({
+      kind: 'best',
+      remaining: 0,
+      text: 'Record égalé : 2000 pts',
+    })
+    expect(recordSummary(null, 500)).toBeNull()
+  })
+})
+
+describe('breakdownRatio', () => {
+  it('retourne une proportion bornée entre 0 et 1', () => {
+    expect(breakdownRatio(250, 1000)).toBeCloseTo(0.25)
+    expect(breakdownRatio(1200, 1000)).toBe(1)
+    expect(breakdownRatio(0, 1000)).toBe(0)
+    expect(breakdownRatio(100, 0)).toBe(0)
+    expect(breakdownRatio(Number.NaN, 1000)).toBe(0)
+  })
+})
+
+describe('podiumBadge & podiumOrder (classement, visuel seul)', () => {
+  it('attribue un symbole géométrique distinct aux 3 premières places et null ensuite', () => {
+    expect(podiumBadge(1)).toMatchObject({ symbol: '★', tone: 'gold' })
+    expect(podiumBadge(2)).toMatchObject({ symbol: '◆', tone: 'silver' })
+    expect(podiumBadge(3)).toMatchObject({ symbol: '▲', tone: 'bronze' })
+    expect(podiumBadge(4)).toBeNull()
+    expect(podiumBadge(0)).toBeNull()
+  })
+  it('place le #1 au centre sur le podium dès 2 joueurs', () => {
+    const mk = (rank: number) => ({ rank, wallet: 'w' + rank, score: 1000 - rank * 100 })
+    expect(podiumOrder([mk(1)]).map((r) => r.rank)).toEqual([1])
+    expect(podiumOrder([mk(1), mk(2)]).map((r) => r.rank)).toEqual([2, 1])
+    expect(podiumOrder([mk(1), mk(2), mk(3), mk(4)]).map((r) => r.rank)).toEqual([2, 1, 3])
+    expect(podiumOrder([])).toEqual([])
+  })
+})
+
+describe('leaderboardMySummary & leaderboardScoreRatio', () => {
+  const top = [
+    { rank: 1, wallet: 'alice', score: 2400 },
+    { rank: 2, wallet: 'bob', score: 2150 },
+    { rank: 3, wallet: 'cara', score: 2150 },
+  ]
+  it('met en avant le leader du jour ou l’écart au rang juste au-dessus', () => {
+    expect(leaderboardMySummary(top, 'alice')).toMatchObject({
+      rank: 1,
+      gapToAbove: null,
+      text: '★ LEADER DU JOUR',
+    })
+    expect(leaderboardMySummary(top, 'bob')).toMatchObject({
+      rank: 2,
+      gapToAbove: 250,
+      aboveRank: 1,
+      text: 'À 250 pts du #1',
+    })
+    expect(leaderboardMySummary(top, 'cara')).toMatchObject({
+      rank: 3,
+      gapToAbove: 0,
+      aboveRank: 2,
+      text: 'À égalité avec #2',
+    })
+    expect(leaderboardMySummary(top, 'unknown')).toBeNull()
+    expect(leaderboardMySummary(top, null)).toBeNull()
+  })
+  it('calcule une proportion de barre bornée entre 0 et 1', () => {
+    expect(leaderboardScoreRatio(1200, 2400)).toBeCloseTo(0.5)
+    expect(leaderboardScoreRatio(2400, 2400)).toBe(1)
+    expect(leaderboardScoreRatio(0, 2400)).toBe(0)
+    expect(leaderboardScoreRatio(100, 0)).toBe(0)
   })
 })

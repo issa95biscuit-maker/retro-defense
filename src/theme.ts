@@ -351,6 +351,11 @@ export const sizes = {
       laserBarHeight: 3,
       laserBarOffset: 0.34, // fraction de case sous le centre du robot
       laserReticleScale: 0.42, // rayon du réticule de verrouillage en fraction de case
+      // impulsions d'énergie le long du faisceau laser et étoile d'impact (visuel seul, 60 fps sans allocation)
+      beamPulsePeriodMs: 260, // durée d'un aller d'impulsion du canon jusqu'à la cible
+      beamPulseCount: 2, // nombre d'impulsions lumineuses par faisceau (1 en qualité réduite)
+      beamPulseLengthFrac: 0.14, // longueur d'une impulsion en fraction du faisceau
+      beamImpactStarScale: 0.19, // rayon de l'étoile d'impact sur la cible en fraction de case
       // signature visuelle des aliens Volants et Tanks (visuel seul, 60 fps sans allocation)
       flyerAnchorRadius: 0.24, // rayon de l'anneau d'ancrage au sol sous le Volant (fraction de case)
       flyerPulseMs: 420, // période de pulsation du réacteur et de l'anneau antigrav
@@ -358,12 +363,56 @@ export const sizes = {
       tankStompImpactZone: 0.24, // fraction basse de la foulée où l'onde de sol se déclenche
       tankArmorStage1: 0.6, // sous 60 % de PV : blindage fissuré
       tankArmorStage2: 0.3, // sous 30 % de PV : blindage percé + pulsation critique
+      // signature visuelle des aliens Rapides : traînée fantôme, propulseur et chevrons de dash (visuel seul, 60 fps sans allocation)
+      fastDashPeriodMs: 520, // période d'une impulsion de dash (déphasée par id)
+      fastDashDuty: 0.42, // fraction du cycle où l'élan de vitesse culmine
+      fastAfterimages: 2, // silhouettes fantômes derrière la soucoupe (1 en qualité réduite)
+      fastAfterimageStep: 0.16, // écart en fraction de case entre chaque image rémanente
+      fastStretchAmount: 0.14, // étirement horizontal maximal de la soucoupe en plein dash
       // prévisualisation de case au toucher & éclair de refus sur la grille (visuel seul, 60 fps sans allocation)
       cellPressFillAlpha: 0.34,
       cellPressStrokeAlpha: 0.95,
       cellPressLaneAlpha: 0.45, // ligne de mire sur le couloir quand un Laser est visé
       cellDenyMs: 320,
       cellDenyFillAlpha: 0.38,
+      // séquence visuelle de destruction du Boss (ondes de choc échelonnées, rayons, flash & barre 0 %, 60 fps sans allocation)
+      bossKillMs: 950,
+      bossKillFlashMs: 260,
+      bossKillFlashAlpha: 0.34,
+      bossKillWaveCount: 3,
+      bossKillWaveStepMs: 130,
+      bossKillWaveDurationMs: 560,
+      bossKillWaveMaxRadius: 1.85,
+      bossKillRays: 10,
+      bossKillRayRadius: 1.45,
+      bossKillBarMs: 560,
+      // transition de vague (balayage néon sur la grille) & arrivée du Boss (couloir, faisceau warp, portail & bordure d'alerte)
+      wavePulseMs: 820,
+      wavePulseBandCells: 1.35, // largeur de la bande lumineuse qui balaie la grille de droite à gauche
+      wavePulseAlpha: 0.28,
+      bossSpawnMs: 1150,
+      bossSpawnWaveCount: 2,
+      bossSpawnWaveStepMs: 190,
+      bossSpawnWaveDurationMs: 650,
+      bossSpawnWaveMaxRadius: 1.55,
+      bossSpawnParticles: 18,
+      bossSpawnBorderAlpha: 0.24,
+      bossSpawnBorderPx: 7,
+      // fin de vague repoussée (balayage défensif gauche → droite + éclat de base) & célébration de Victoire (visuel seul, 60 fps sans allocation)
+      waveClearMs: 760,
+      waveClearBandCells: 1.4,
+      waveClearAlpha: 0.28,
+      victoryFxMs: 1300,
+      victoryFlashMs: 280,
+      victoryFlashAlpha: 0.26,
+      victoryWaveCount: 2,
+      victoryWaveStepMs: 180,
+      victoryWaveDurationMs: 720,
+      victoryWaveMaxRadius: 3.1,
+      victoryRays: 12,
+      victoryRayRadius: 2.3,
+      victoryBorderAlpha: 0.26,
+      victoryBorderPx: 7,
     },
     /** Durée max d'une frame pour le pas de simulation (après une mise en arrière-plan). */
     maxFrameMs: 250,
@@ -395,8 +444,35 @@ export const sizes = {
     breachMs: 360,
     breachShakePx: 7,
     breachBorderPx: 14,
+    dangerZ: 0.28, // seuil z d'alerte de proximité avant brèche (visuel seul)
+    cannonRecoilPx: 9, // recul des canons jumeaux du tableau de bord au tir
+    cannonMuzzleRadius: 11, // rayon de l'éclair de bouche au tir
+    impactRays: 6, // rayons d'impact sur un drone
+    bossImpactRays: 10, // rayons d'impact à la destruction du Rug Mothership
+    bossKillFlashMs: 260,
+    bossKillFlashAlpha: 0.22,
     hudFont: 18,
     countdownFont: 120, // « 3-2-1 » des dernières secondes
     countdownOpacity: 0.45, // assez transparent pour voir les aliens derrière
+  },
+
+  /** Écran de résultats : animations d'entrée et barres de détail (visuel seul, score inchangé). */
+  results: {
+    countUpMs: 900,
+    rankDelayMs: 120,
+    rankAnimMs: 320,
+    recordDelayMs: 240,
+    recordAnimMs: 340,
+    lineStaggerMs: 65,
+    lineAnimMs: 240,
+    barHeight: 4,
+  },
+
+  /** Écran de classement : podium arcade top 3 et barres de score (visuel seul, score inchangé). */
+  leaderboard: {
+    podiumDelayMs: 90,
+    podiumAnimMs: 300,
+    podiumLiftPx: 8,
+    barHeight: 3,
   },
 } as const

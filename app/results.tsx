@@ -1,18 +1,18 @@
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Share, StyleSheet, Text, View } from 'react-native'
+import Animated, { FadeInDown, FlipInXUp, ZoomIn } from 'react-native-reanimated'
 import { CoinGeckoAttribution, Disclaimer } from '@/components/legal'
 import { NeonButton } from '@/components/neon-button'
 import { Panel } from '@/components/panel'
 import { PixelTitle } from '@/components/pixel-title'
 import { Screen } from '@/components/screen'
-import Animated, { FlipInXUp } from 'react-native-reanimated'
 import { ScoreSubmit } from '@/components/score-submit'
 import { getDailyLevel } from '@/src/api/session'
 import { markTrainingDone, recordBest, type BestUpdate } from '@/src/best'
-import { buildShareText, scoreBreakdown } from '@/src/game/view'
+import { breakdownRatio, buildShareText, recordSummary, resultRank, scoreBreakdown } from '@/src/game/view'
 import { getSettings, subscribeSettings } from '@/src/settings'
-import { colors, fonts, scaledFont, sizes, space, type TextSize } from '@/src/theme'
+import { colors, fonts, scaledFont, sizes, space, themeColor, type TextSize } from '@/src/theme'
 
 const int = (v: string | string[] | undefined): number => {
   const n = Number(Array.isArray(v) ? v[0] : v)
@@ -20,7 +20,7 @@ const int = (v: string | string[] | undefined): number => {
 }
 
 /** Compte de 0 à target en ~0,9 s (ralenti en fin) : le score « tombe » comme sur une borne d'arcade. */
-function useCountUp(target: number, ms = 900): number {
+function useCountUp(target: number, ms = sizes.results.countUpMs): number {
   const [v, setV] = useState(0)
   useEffect(() => {
     const t0 = Date.now()
@@ -34,7 +34,7 @@ function useCountUp(target: number, ms = 900): number {
   return v
 }
 
-/** Résultats : score animé, record personnel, détail, envoi signé, Rejouer / Classement / Partager. */
+/** Résultats : score animé, rang arcade, record personnel, détail illustré, envoi signé, Rejouer / Classement / Partager. */
 export default function ResultsScreen() {
   const router = useRouter()
   const p = useLocalSearchParams<{
@@ -50,6 +50,8 @@ export default function ResultsScreen() {
     tip?: string
   }>()
   const victory = p.victory === '1'
+  const waves = int(p.waves)
+  const totalWaves = int(p.totalWaves)
   const tip = !victory && typeof p.tip === 'string' && p.tip ? p.tip : null
   const mode = p.mode === 'daily' ? 'daily' : 'training'
   const date = typeof p.date === 'string' && p.date ? p.date : null
@@ -57,10 +59,16 @@ export default function ResultsScreen() {
     () => scoreBreakdown({ kills: int(p.kills), energy: int(p.energy), victory, cockpitPoints: int(p.cockpit) }),
     [p.kills, p.energy, p.cockpit, victory],
   )
+  const rank = useMemo(
+    () => resultRank({ victory, score: b.total, waves, totalWaves }),
+    [victory, b.total, waves, totalWaves],
+  )
   const shown = useCountUp(b.total)
   const [best, setBest] = useState<BestUpdate | null>(null)
-  const [textSize, setTextSize] = useState(() => getSettings().textSize)
-  useEffect(() => subscribeSettings((s) => setTextSize(s.textSize)), [])
+  const [settings, setSettings] = useState(() => getSettings())
+  useEffect(() => subscribeSettings(setSettings), [])
+  const { textSize, colorblind, quality } = settings
+  const animate = quality === 'high'
   const smFont = { fontSize: scaledFont(sizes.font.sm, textSize) }
   const mdFont = { fontSize: scaledFont(sizes.font.md, textSize) }
   const recorded = useRef(false)
@@ -70,6 +78,22 @@ export default function ResultsScreen() {
     if (mode === 'training') void markTrainingDone()
     void recordBest(mode, b.total).then(setBest)
   }, [mode, b.total])
+
+  const rec = useMemo(() => recordSummary(best, b.total), [best, b.total])
+  const titleTone = victory ? 'accent' : 'danger'
+  const titleColor = themeColor(titleTone, colorblind)
+  const rankColor = themeColor(rank.tone, colorblind)
+  const recordColor = themeColor('magenta', colorblind)
+
+  const breakdownRows = useMemo(
+    () => [
+      { label: `Aliens éliminés (${b.kills} × 10)`, value: b.killPoints, color: themeColor('accent', colorblind) },
+      { label: 'Énergie restante', value: b.energy, color: themeColor('gold', colorblind) },
+      { label: 'Bonus victoire', value: b.victoryPoints, color: themeColor('up', colorblind) },
+      { label: 'Points Cockpit', value: b.cockpitPoints, color: themeColor('magenta', colorblind) },
+    ],
+    [b.kills, b.killPoints, b.energy, b.victoryPoints, b.cockpitPoints, colorblind],
+  )
 
   async function share() {
     const daily = getDailyLevel()
@@ -94,14 +118,35 @@ export default function ResultsScreen() {
       <View style={styles.row}>
         <View style={styles.col}>
           <Animated.View entering={FlipInXUp.duration(sizes.ui3d.flipMs * 1.5)}>
-            <PixelTitle size="xxl" color={victory ? 'accent' : 'danger'}>
+            <PixelTitle
+              size="xxl"
+              color={titleTone}
+              style={{ color: titleColor, textShadowColor: titleColor }}
+            >
               {victory ? 'VICTOIRE !' : 'DÉFAITE'}
             </PixelTitle>
           </Animated.View>
-          <Text style={[styles.dim, smFont]}>
-            {mode === 'daily' ? `Niveau du jour ${date ?? 'n/d'} (UTC)` : 'Entraînement'} · vagues {int(p.waves)}/
-            {int(p.totalWaves)}
-          </Text>
+          <View style={styles.metaRow}>
+            <Text style={[styles.dim, smFont]}>
+              {mode === 'daily' ? `Niveau du jour ${date ?? 'n/d'} (UTC)` : 'Entraînement'} · vagues {waves}/
+              {totalWaves}
+            </Text>
+          </View>
+          <Animated.View
+            entering={
+              animate
+                ? ZoomIn.delay(sizes.results.rankDelayMs).duration(sizes.results.rankAnimMs)
+                : undefined
+            }
+            style={[styles.rankBadge, { borderColor: rankColor }]}
+            accessible
+            accessibilityLabel={`Rang ${rank.grade}, ${rank.label}`}
+          >
+            <Text style={[styles.rankText, { color: rankColor }]}>
+              {rank.symbol} RANG {rank.grade} · {rank.label}
+            </Text>
+            <Text style={[styles.rankStars, { color: rankColor }]}>{rank.stars}</Text>
+          </Animated.View>
           {tip ? (
             <Text style={[styles.tip, mdFont]} accessibilityRole="text">
               💡 {tip}
@@ -111,12 +156,21 @@ export default function ResultsScreen() {
             {shown}
             <Text style={styles.unit}> PTS</Text>
           </Text>
-          {best?.isNew ? (
-            <Text style={styles.record} accessibilityRole="alert">
-              ★ NOUVEAU RECORD ★
-            </Text>
-          ) : best && best.previous !== null ? (
-            <Text style={[styles.dim, smFont]}>Meilleur score : {best.best} pts</Text>
+          {rec?.kind === 'new' ? (
+            <Animated.View
+              entering={
+                animate
+                  ? ZoomIn.delay(sizes.results.recordDelayMs).duration(sizes.results.recordAnimMs)
+                  : undefined
+              }
+              style={[styles.recordBadge, { borderColor: recordColor }]}
+            >
+              <Text style={[styles.record, { color: recordColor }]} accessibilityRole="alert">
+                {rec.text}
+              </Text>
+            </Animated.View>
+          ) : rec?.kind === 'best' ? (
+            <Text style={[styles.dim, smFont]}>{rec.text}</Text>
           ) : null}
           <NeonButton
             title="REJOUER"
@@ -137,10 +191,18 @@ export default function ResultsScreen() {
           </View>
         </View>
         <Panel title="DÉTAIL DU SCORE" tone="warn" style={styles.col}>
-          <Line label={`Aliens éliminés (${b.kills} × 10)`} value={b.killPoints} textSize={textSize} />
-          <Line label="Énergie restante" value={b.energy} textSize={textSize} />
-          <Line label="Bonus victoire" value={b.victoryPoints} textSize={textSize} />
-          <Line label="Points Cockpit" value={b.cockpitPoints} textSize={textSize} />
+          {breakdownRows.map((row, idx) => (
+            <Line
+              key={row.label}
+              label={row.label}
+              value={row.value}
+              ratio={breakdownRatio(row.value, b.total)}
+              barColor={row.color}
+              delayMs={animate ? idx * sizes.results.lineStaggerMs : 0}
+              animate={animate}
+              textSize={textSize}
+            />
+          ))}
           <View style={styles.sep} />
           <Line label="Total" value={b.total} strong textSize={textSize} />
           <ScoreSubmit score={b.total} date={date} mode={mode} />
@@ -156,27 +218,63 @@ function Line({
   label,
   value,
   strong,
+  ratio,
+  barColor,
+  delayMs = 0,
+  animate = false,
   textSize,
 }: {
   label: string
   value: number
   strong?: boolean
+  ratio?: number
+  barColor?: string
+  delayMs?: number
+  animate?: boolean
   textSize: TextSize
 }) {
   const mdFont = { fontSize: scaledFont(sizes.font.md, textSize) }
-  return (
-    <View style={styles.line} accessible accessibilityLabel={label + ' ' + value}>
-      <Text style={[styles.txt, mdFont, strong && styles.strong]}>{label}</Text>
-      <Text style={[styles.txt, mdFont, strong && styles.strong]}>{value}</Text>
+  const pct = ratio && ratio > 0 ? Math.max(4, Math.round(ratio * 100)) : 0
+  const body = (
+    <View style={styles.lineWrap} accessible accessibilityLabel={label + ' ' + value}>
+      <View style={styles.line}>
+        <Text style={[styles.txt, mdFont, strong && styles.strong]}>{label}</Text>
+        <Text style={[styles.txt, mdFont, strong && styles.strong]}>{value}</Text>
+      </View>
+      {barColor ? (
+        <View style={styles.barTrack}>
+          {pct > 0 ? <View style={[styles.barFill, { width: `${pct}%`, backgroundColor: barColor }]} /> : null}
+        </View>
+      ) : null}
     </View>
+  )
+  if (!animate) return body
+  return (
+    <Animated.View entering={FadeInDown.delay(delayMs).duration(sizes.results.lineAnimMs)}>
+      {body}
+    </Animated.View>
   )
 }
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: space.xl },
   col: { flex: 1, gap: space.md },
+  metaRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.sm },
   flex: { flex: 1 },
   btnRow: { flexDirection: 'row', gap: space.sm },
+  rankBadge: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingHorizontal: space.md,
+    paddingVertical: space.xs,
+    borderWidth: sizes.border,
+    borderRadius: sizes.radius,
+    backgroundColor: colors.panel,
+  },
+  rankText: { fontFamily: fonts.pixel, fontSize: sizes.pixel.sm, letterSpacing: 1 },
+  rankStars: { fontSize: sizes.font.md, fontWeight: '800', letterSpacing: 1 },
   total: {
     color: colors.gold,
     fontFamily: fonts.pixel,
@@ -186,12 +284,31 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 0, height: 0 },
   },
   unit: { fontSize: sizes.pixel.md },
+  recordBadge: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: space.md,
+    paddingVertical: space.xs,
+    borderWidth: sizes.border,
+    borderRadius: sizes.radius,
+    backgroundColor: colors.panel,
+  },
   record: { color: colors.magenta, fontFamily: fonts.pixel, fontSize: sizes.pixel.sm },
   txt: { color: colors.text, fontSize: sizes.font.md },
   strong: { fontWeight: '800', color: colors.gold },
   dim: { color: colors.textDim, fontSize: sizes.font.sm },
   tip: { color: colors.text, fontSize: sizes.font.md, fontWeight: '700' },
+  lineWrap: { gap: space.xs },
   line: { flexDirection: 'row', justifyContent: 'space-between' },
+  barTrack: {
+    height: sizes.results.barHeight,
+    borderRadius: sizes.results.barHeight,
+    backgroundColor: colors.panelBorder,
+    overflow: 'hidden',
+  },
+  barFill: {
+    height: sizes.results.barHeight,
+    borderRadius: sizes.results.barHeight,
+  },
   sep: { height: 1, backgroundColor: colors.panelBorder },
   disclaimer: { marginTop: space.sm },
 })

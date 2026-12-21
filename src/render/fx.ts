@@ -1,3 +1,4 @@
+import type { AlienType } from '@/src/game/types'
 import { colors, sizes } from '@/src/theme'
 
 /**
@@ -212,14 +213,20 @@ export function comboText(n: number): string {
 export function registerKill(now: number, x: number, lane: number, color: ColorKey, boss: boolean): void {
   const y = lane + 0.5
   spawnRing(x, y, now, boss ? 'boss' : 'explosion', boss)
-  spawnParticles(
-    x,
-    y,
-    boss ? F.bossParticles : F.killParticles,
-    boss ? 'boss' : color,
-    now,
-    boss ? F.particleSpeed * 1.5 : undefined,
-  )
+  if (boss) {
+    bossKill.active = true
+    bossKill.x = x
+    bossKill.y = y
+    bossKill.start = now
+    const mainCount = Math.round(F.bossParticles * 0.5)
+    const goldCount = Math.round(F.bossParticles * 0.3)
+    const coreCount = Math.max(1, F.bossParticles - mainCount - goldCount)
+    spawnParticles(x, y, mainCount, 'boss', now, F.particleSpeed * 1.45)
+    spawnParticles(x, y, goldCount, 'gold', now, F.particleSpeed * 1.85)
+    spawnParticles(x, y, coreCount, 'hitFlash', now, F.particleSpeed * 2.1)
+  } else {
+    spawnParticles(x, y, F.killParticles, color, now)
+  }
   spawnPopup(
     x,
     y - 0.25,
@@ -250,6 +257,12 @@ export function registerRecycled(now: number, col: number, lane: number, refund:
 }
 
 export function registerVictory(now: number, cols: number, lanes: number): void {
+  victoryFx.active = true
+  victoryFx.start = now
+  victoryFx.cx = cols / 2
+  victoryFx.cy = lanes / 2
+  spawnRing(cols * 0.35, lanes * 0.5, now, 'accent', true)
+  spawnRing(cols * 0.65, lanes * 0.5, now, 'gold', true)
   const keys: ColorKey[] = ['accent', 'magenta', 'gold', 'shield']
   for (let i = 0; i < 6; i++) {
     spawnParticles(
@@ -521,6 +534,25 @@ export function tankStompImpact(now: number, id: number): number {
   return 1 - phase / F.tankStompImpactZone
 }
 
+// ------------------------------------------------------------------ signature visuelle aliens Rapides (visuel seul)
+
+/**
+ * Impulsion périodique de dash 0..1 d'un alien Rapide (déphasée par id).
+ * Vaut 0 en croisière et décrit une arche douce 0 -> 1 -> 0 pendant la fenêtre de dash.
+ */
+export function fastDashPulse(now: number, id: number): number {
+  const raw = now / F.fastDashPeriodMs + id * 0.37
+  const phase = ((raw % 1) + 1) % 1
+  if (phase >= F.fastDashDuty) return 0
+  return Math.sin((phase / F.fastDashDuty) * Math.PI)
+}
+
+/** Facteur d'étirement horizontal de la soucoupe Rapide selon l'intensité de dash (1 à 1 + fastStretchAmount). */
+export function fastStretchX(dash: number): number {
+  const clamped = dash <= 0 ? 0 : dash >= 1 ? 1 : dash
+  return 1 + F.fastStretchAmount * clamped
+}
+
 // ------------------------------------------------------------------ prévisualisation de case & éclair de refus (visuel seul)
 
 export const cellPress = { active: false, lane: 0, col: 0 }
@@ -550,6 +582,219 @@ export function cellDenyAlpha(now: number): number {
   return a > 0 ? Math.min(a, 1) : 0
 }
 
+
+// ------------------------------------------------------------------ faisceaux laser & impacts (visuel seul)
+
+/**
+ * Avancement dans [0, 1) d'une impulsion lumineuse parcourant le faisceau laser du canon vers la cible.
+ * Déphasé par robotId et accéléré légèrement avec la chauffe (jusqu'à +45 %) pour renforcer la sensation de cadence.
+ */
+export function laserBeamPulseProgress(
+  now: number,
+  robotId: number,
+  pulseIndex: number,
+  count: number,
+  heat: number,
+): number {
+  const safeCount = count > 1 ? count : 1
+  const clampedHeat = heat <= 0 ? 0 : heat >= 1 ? 1 : heat
+  const period = F.beamPulsePeriodMs / (1 + 0.45 * clampedHeat)
+  const raw = (now / period + robotId * 0.37 + pulseIndex / safeCount) % 1
+  return raw < 0 ? raw + 1 : raw
+}
+
+/**
+ * Hauteur de visée (en cases au-dessus du sol projeté) du point d'impact laser selon le type d'alien.
+ * Aligne le faisceau sur la hauteur réelle des Volants et du Boss au lieu de viser le sol.
+ */
+export function laserTargetElevationOffset(type: AlienType): number {
+  if (type === 'boss') return 0.45
+  if (type === 'flyer') return sizes.game.view.standLift + sizes.game.flyerLift
+  return sizes.game.view.standLift + 0.02
+}
+
+/**
+ * Intensité 0..1 de l'étincelle d'impact au point de contact du faisceau laser.
+ * Oscillation rapide déphasée par alien et amplifiée par la chauffe du canon.
+ */
+export function laserImpactPulse(now: number, targetId: number, heat: number): number {
+  const clampedHeat = heat <= 0 ? 0 : heat >= 1 ? 1 : heat
+  const wave = 0.5 + 0.5 * Math.sin(now / 36 + targetId * 1.9)
+  return Math.min(1, 0.35 + 0.45 * wave + 0.25 * clampedHeat)
+}
+
+// ------------------------------------------------------------------ destruction du Boss (visuel seul)
+
+export const bossKill = { active: false, x: 0, y: 0, start: -1e9 }
+
+/** Avancement 0..1 de la séquence de destruction du Boss, ou -1 si terminée/inactive. */
+export function bossKillProgress(now: number): number {
+  if (!bossKill.active) return -1
+  const t = (now - bossKill.start) / F.bossKillMs
+  if (t < 0 || t >= 1) {
+    if (t >= 1) bossKill.active = false
+    return -1
+  }
+  return t
+}
+
+/** Avancement 0..1 de la i-ème onde de choc échelonnée du Boss, ou -1 avant son départ / après sa fin. */
+export function bossKillWaveProgress(now: number, waveIndex: number): number {
+  if (!bossKill.active || waveIndex < 0 || waveIndex >= F.bossKillWaveCount) return -1
+  const elapsed = now - (bossKill.start + waveIndex * F.bossKillWaveStepMs)
+  if (elapsed < 0 || elapsed >= F.bossKillWaveDurationMs) return -1
+  return elapsed / F.bossKillWaveDurationMs
+}
+
+/** Intensité 0..bossKillFlashAlpha du flash d'écran arcade à la destruction du Boss (décroissance quadratique). */
+export function bossKillFlashAlpha(now: number): number {
+  if (!bossKill.active) return 0
+  const t = (now - bossKill.start) / F.bossKillFlashMs
+  if (t < 0 || t >= 1) return 0
+  const rem = 1 - t
+  return F.bossKillFlashAlpha * rem * rem
+}
+
+/** Opacité 0..1 de la barre de PV du Boss flashant « 0% » juste après sa destruction. */
+export function bossKillBarAlpha(now: number): number {
+  if (!bossKill.active) return 0
+  const t = (now - bossKill.start) / F.bossKillBarMs
+  if (t < 0 || t >= 1) return 0
+  return 1 - t
+}
+
+// ------------------------------------------------------------------ transition de vague & arrivée du Boss (visuel seul)
+
+export const wavePulse = { active: false, start: -1e9 }
+
+/** Déclenche le balayage néon sur la grille à l'annonce d'une nouvelle vague (visuel seul). */
+export function triggerWavePulse(now: number): void {
+  wavePulse.active = true
+  wavePulse.start = now
+}
+
+/** Avancement 0..1 du balayage de vague, ou -1 si terminé/inactif. */
+export function wavePulseProgress(now: number): number {
+  if (!wavePulse.active) return -1
+  const t = (now - wavePulse.start) / F.wavePulseMs
+  if (t < 0 || t >= 1) {
+    if (t >= 1) wavePulse.active = false
+    return -1
+  }
+  return t
+}
+
+/** Position X (en cases) du front de balayage de vague, parcourant le plateau de droite (span) à gauche (0). */
+export function wavePulseSweepX(progress: number, span: number): number {
+  const clamped = progress <= 0 ? 0 : progress >= 1 ? 1 : progress
+  const eased = 1 - (1 - clamped) * (1 - clamped)
+  return span * (1 - eased)
+}
+
+export const bossSpawn = { active: false, lane: 0, x: 0, start: -1e9 }
+
+/** Déclenche la séquence d'arrivée du Boss (couloir lumineux, faisceau warp, portail et particules ; visuel seul). */
+export function triggerBossSpawn(lane: number, x: number, now: number): void {
+  bossSpawn.active = true
+  bossSpawn.lane = lane
+  bossSpawn.x = x
+  bossSpawn.start = now
+  spawnParticles(x, lane + 0.5, F.bossSpawnParticles, 'boss', now, F.particleSpeed * 1.15)
+}
+
+/** Avancement 0..1 de l'animation d'arrivée du Boss, ou -1 si terminée/inactive. */
+export function bossSpawnProgress(now: number): number {
+  if (!bossSpawn.active) return -1
+  const t = (now - bossSpawn.start) / F.bossSpawnMs
+  if (t < 0 || t >= 1) {
+    if (t >= 1) bossSpawn.active = false
+    return -1
+  }
+  return t
+}
+
+/** Avancement 0..1 de la i-ème onde de portail à l'arrivée du Boss, ou -1 avant son départ / après sa fin. */
+export function bossSpawnWaveProgress(now: number, waveIndex: number): number {
+  if (!bossSpawn.active || waveIndex < 0 || waveIndex >= F.bossSpawnWaveCount) return -1
+  const elapsed = now - (bossSpawn.start + waveIndex * F.bossSpawnWaveStepMs)
+  if (elapsed < 0 || elapsed >= F.bossSpawnWaveDurationMs) return -1
+  return elapsed / F.bossSpawnWaveDurationMs
+}
+
+/** Intensité 0..bossSpawnBorderAlpha de la bordure d'alerte arcade à l'arrivée du Boss (2 pulsations décroissantes). */
+export function bossSpawnBorderAlpha(now: number): number {
+  const prog = bossSpawnProgress(now)
+  if (prog < 0) return 0
+  const pulse = 0.35 + 0.65 * Math.abs(Math.sin(prog * Math.PI * 2))
+  return F.bossSpawnBorderAlpha * (1 - prog) * pulse
+}
+
+// ------------------------------------------------------------------ fin de vague repoussée & célébration de Victoire (visuel seul)
+
+export const waveClear = { active: false, start: -1e9 }
+
+/** Déclenche le balayage défensif (gauche → droite) lorsqu'une vague est repoussée (visuel seul). */
+export function triggerWaveClear(now: number): void {
+  waveClear.active = true
+  waveClear.start = now
+}
+
+/** Avancement 0..1 du balayage de vague repoussée, ou -1 si terminé/inactif. */
+export function waveClearProgress(now: number): number {
+  if (!waveClear.active) return -1
+  const t = (now - waveClear.start) / F.waveClearMs
+  if (t < 0 || t >= 1) {
+    if (t >= 1) waveClear.active = false
+    return -1
+  }
+  return t
+}
+
+/** Position X (en cases) du front défensif, parcourant le plateau de la base (0) vers la droite (span). */
+export function waveClearSweepX(progress: number, span: number): number {
+  const clamped = progress <= 0 ? 0 : progress >= 1 ? 1 : progress
+  const eased = 1 - (1 - clamped) * (1 - clamped)
+  return span * eased
+}
+
+export const victoryFx = { active: false, start: -1e9, cx: 4.5, cy: 2.5 }
+
+/** Avancement 0..1 de la célébration de Victoire, ou -1 si terminée/inactive. */
+export function victoryProgress(now: number): number {
+  if (!victoryFx.active) return -1
+  const t = (now - victoryFx.start) / F.victoryFxMs
+  if (t < 0 || t >= 1) {
+    if (t >= 1) victoryFx.active = false
+    return -1
+  }
+  return t
+}
+
+/** Avancement 0..1 de la i-ème onde de célébration de Victoire, ou -1 avant son départ / après sa fin. */
+export function victoryWaveProgress(now: number, waveIndex: number): number {
+  if (!victoryFx.active || waveIndex < 0 || waveIndex >= F.victoryWaveCount) return -1
+  const elapsed = now - (victoryFx.start + waveIndex * F.victoryWaveStepMs)
+  if (elapsed < 0 || elapsed >= F.victoryWaveDurationMs) return -1
+  return elapsed / F.victoryWaveDurationMs
+}
+
+/** Intensité 0..victoryFlashAlpha du bref flash doré au déclenchement de la Victoire (décroissance quadratique). */
+export function victoryFlashAlpha(now: number): number {
+  if (!victoryFx.active) return 0
+  const t = (now - victoryFx.start) / F.victoryFlashMs
+  if (t < 0 || t >= 1) return 0
+  const rem = 1 - t
+  return F.victoryFlashAlpha * rem * rem
+}
+
+/** Intensité 0..victoryBorderAlpha du cadre arcade pulsé en bord d'écran pendant la Victoire. */
+export function victoryBorderAlpha(now: number): number {
+  const prog = victoryProgress(now)
+  if (prog < 0) return 0
+  const pulse = 0.45 + 0.55 * Math.abs(Math.sin(prog * Math.PI * 2.5))
+  return F.victoryBorderAlpha * (1 - prog * 0.45) * pulse
+}
+
 // ------------------------------------------------------------------ remise à zéro (nouvelle partie)
 
 export function resetFx(): void {
@@ -572,5 +817,15 @@ export function resetFx(): void {
   bossHud.trail = 1
   bossHud.lastNow = -1e9
   bossHud.hitUntil = -1e9
+  bossKill.active = false
+  bossKill.start = -1e9
+  wavePulse.active = false
+  wavePulse.start = -1e9
+  bossSpawn.active = false
+  bossSpawn.start = -1e9
+  waveClear.active = false
+  waveClear.start = -1e9
+  victoryFx.active = false
+  victoryFx.start = -1e9
   particleCursor = 0
 }
