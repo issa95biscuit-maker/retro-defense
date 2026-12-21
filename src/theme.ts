@@ -455,4 +455,16 @@ export const sizes = {
     countdownFont: 120, // « 3-2-1 » des dernières secondes
     countdownOpacity: 0.45, // assez transparent pour voir les aliens derrière
   },
+
+  /** Écran de résultats : animations d'entrée et barres de détail (visuel seul, score inchangé). */
+  results: {
+    countUpMs: 900,
+    rankDelayMs: 120,
+    rankAnimMs: 320,
+    recordDelayMs: 240,
+    recordAnimMs: 340,
+    lineStaggerMs: 65,
+    lineAnimMs: 240,
+    barHeight: 4,
+  },
 } as const

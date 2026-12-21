@@ -7,7 +7,10 @@ import {
   actionFailureText,
   tokenText,
   boardA11yLabel,
+  breakdownRatio,
   buildShareText,
+  recordSummary,
+  resultRank,
   cockpitAvailable,
   dateSeed,
   defeatTip,
@@ -395,5 +398,80 @@ describe('tokenText', () => {
     expect(tokenText({ symbol: 'BONK', pct: '-12.00 %', down: true })).toBe('BONK ▼ -12.00 %')
     expect(tokenText({ symbol: 'JUP', pct: '+3.10 %', down: false })).toBe('JUP ▲ +3.10 %')
     expect(tokenText({ symbol: 'WIF', pct: 'n/d', down: null })).toBe('WIF n/d')
+  })
+})
+
+describe('resultRank (écran de résultats, visuel seul)', () => {
+  it('attribue S, A ou B en victoire selon le score', () => {
+    expect(resultRank({ victory: true, score: 2600, waves: 6, totalWaves: 6 })).toMatchObject({
+      grade: 'S',
+      symbol: '★',
+      stars: '★★★',
+      tone: 'gold',
+    })
+    expect(resultRank({ victory: true, score: 1500, waves: 6, totalWaves: 6 })).toMatchObject({
+      grade: 'A',
+      symbol: '◆',
+      stars: '★★☆',
+      tone: 'accent',
+    })
+    expect(resultRank({ victory: true, score: 900, waves: 3, totalWaves: 3 })).toMatchObject({
+      grade: 'B',
+      symbol: '▲',
+      stars: '★☆☆',
+      tone: 'up',
+    })
+  })
+  it('attribue B sur une défaite tardive (>= 60 % des vagues) et C sinon', () => {
+    expect(resultRank({ victory: false, score: 800, waves: 4, totalWaves: 6 }).grade).toBe('B')
+    expect(resultRank({ victory: false, score: 200, waves: 2, totalWaves: 6 })).toMatchObject({
+      grade: 'C',
+      symbol: '●',
+      stars: '☆☆☆',
+      tone: 'warn',
+    })
+  })
+  it('gère les entrées non finies ou nulles sans lever d’erreur', () => {
+    expect(resultRank({ victory: false, score: Number.NaN, waves: 0, totalWaves: 0 }).grade).toBe('C')
+  })
+})
+
+describe('recordSummary (badge record, visuel seul)', () => {
+  it('affiche le gain quand un précédent record est battu', () => {
+    expect(recordSummary({ best: 1850, previous: 1500, isNew: true }, 1850)).toEqual({
+      kind: 'new',
+      delta: 350,
+      text: '★ NOUVEAU RECORD (+350 pts) ★',
+    })
+  })
+  it('affiche un premier record sans écart chiffré', () => {
+    expect(recordSummary({ best: 900, previous: null, isNew: true }, 900)).toEqual({
+      kind: 'new',
+      delta: null,
+      text: '★ NOUVEAU RECORD ★',
+    })
+  })
+  it('affiche l’écart restant ou l’égalité quand le record tient', () => {
+    expect(recordSummary({ best: 2000, previous: 2000, isNew: false }, 1650)).toEqual({
+      kind: 'best',
+      remaining: 350,
+      text: 'Meilleur : 2000 pts (à 350 pts)',
+    })
+    expect(recordSummary({ best: 2000, previous: 2000, isNew: false }, 2000)).toEqual({
+      kind: 'best',
+      remaining: 0,
+      text: 'Record égalé : 2000 pts',
+    })
+    expect(recordSummary(null, 500)).toBeNull()
+  })
+})
+
+describe('breakdownRatio', () => {
+  it('retourne une proportion bornée entre 0 et 1', () => {
+    expect(breakdownRatio(250, 1000)).toBeCloseTo(0.25)
+    expect(breakdownRatio(1200, 1000)).toBe(1)
+    expect(breakdownRatio(0, 1000)).toBe(0)
+    expect(breakdownRatio(100, 0)).toBe(0)
+    expect(breakdownRatio(Number.NaN, 1000)).toBe(0)
   })
 })

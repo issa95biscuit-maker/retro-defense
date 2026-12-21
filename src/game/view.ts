@@ -332,3 +332,74 @@ export function boardA11yLabel(state: GameState, cfg: GameConfig = GAME_CONFIG):
   }
   return 'Grille. ' + parts.join('. ') + '.'
 }
+
+export type ResultGrade = 'S' | 'A' | 'B' | 'C'
+
+export interface ResultRank {
+  grade: ResultGrade
+  /** Symbole géométrique lisible sans couleur (accessibilité / mode daltonien). */
+  symbol: '★' | '◆' | '▲' | '●'
+  stars: '★★★' | '★★☆' | '★☆☆' | '☆☆☆'
+  label: string
+  /** Clé de couleur du thème (à résoudre avec themeColor pour le mode daltonien). */
+  tone: 'gold' | 'accent' | 'up' | 'warn'
+}
+
+/**
+ * Rang arcade (S / A / B / C) affiché sur l'écran de résultats.
+ * Purement visuel : ne modifie jamais le score ni l'équilibre.
+ */
+export function resultRank(input: {
+  victory: boolean
+  score: number
+  waves: number
+  totalWaves: number
+}): ResultRank {
+  const score = Number.isFinite(input.score) ? input.score : 0
+  const waves = Number.isFinite(input.waves) ? input.waves : 0
+  const totalWaves = Number.isFinite(input.totalWaves) ? input.totalWaves : 0
+  if (input.victory && score >= 2500) {
+    return { grade: 'S', symbol: '★', stars: '★★★', label: 'LÉGENDE', tone: 'gold' }
+  }
+  if (input.victory && score >= 1400) {
+    return { grade: 'A', symbol: '◆', stars: '★★☆', label: 'AS', tone: 'accent' }
+  }
+  if (input.victory || (totalWaves > 0 && waves >= Math.ceil(totalWaves * 0.6))) {
+    return { grade: 'B', symbol: '▲', stars: '★☆☆', label: 'SOLIDE', tone: 'up' }
+  }
+  return { grade: 'C', symbol: '●', stars: '☆☆☆', label: 'RECRUE', tone: 'warn' }
+}
+
+export type RecordSummary =
+  | { kind: 'new'; delta: number | null; text: string }
+  | { kind: 'best'; remaining: number; text: string }
+
+/**
+ * Texte de record personnel pour l'écran de résultats (nouveau record avec gain, ou écart au record).
+ * Purement visuel : ne modifie ni le score ni le stockage.
+ */
+export function recordSummary(
+  best: { best: number; previous: number | null; isNew: boolean } | null,
+  score: number,
+): RecordSummary | null {
+  if (!best) return null
+  if (best.isNew) {
+    const delta = best.previous !== null && best.best > best.previous ? best.best - best.previous : null
+    const text = delta !== null ? `★ NOUVEAU RECORD (+${delta} pts) ★` : '★ NOUVEAU RECORD ★'
+    return { kind: 'new', delta, text }
+  }
+  if (best.previous !== null) {
+    const current = Number.isFinite(score) ? Math.floor(score) : 0
+    const remaining = Math.max(0, best.best - current)
+    const text =
+      remaining > 0 ? `Meilleur : ${best.best} pts (à ${remaining} pts)` : `Record égalé : ${best.best} pts`
+    return { kind: 'best', remaining, text }
+  }
+  return null
+}
+
+/** Part d'une ligne dans le score total (entre 0 et 1), pour la barre visuelle du détail. */
+export function breakdownRatio(value: number, total: number): number {
+  if (!Number.isFinite(value) || !Number.isFinite(total) || value <= 0 || total <= 0) return 0
+  return Math.min(1, value / total)
+}
