@@ -159,3 +159,17 @@ export function pauseSummary(h: Pick<Hud, 'wave' | 'totalWaves' | 'score' | 'ene
   const wave = h.wave === 0 ? 'Préparation' : `Vague ${h.wave}/${h.totalWaves}`
   return `${wave} · Score ${h.score} · ⚡ ${h.energy}`
 }
+
+/** Fraction 0..1 de l'énergie disponible par rapport au coût d'un robot (jauge de palette, affichage seul). */
+export function energyProgress(energy: number, cost: number): number {
+  if (!Number.isFinite(cost) || cost <= 0) return 1
+  if (!Number.isFinite(energy) || energy <= 0) return 0
+  return Math.min(1, energy / cost)
+}
+
+/** Énergie manquante (entier >= 0) pour poser un robot, 0 si posable (affichage seul). */
+export function energyDeficit(energy: number, cost: number): number {
+  if (!Number.isFinite(cost) || cost <= 0) return 0
+  const cur = Number.isFinite(energy) && energy > 0 ? energy : 0
+  return Math.max(0, Math.ceil(cost - cur))
+}

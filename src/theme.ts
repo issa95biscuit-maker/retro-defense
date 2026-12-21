@@ -190,6 +190,12 @@ export const sizes = {
     paletteReadyFlashMs: 450,
     paletteReadyFlashAlpha: 0.35,
     paletteNotReadyOpacity: 0.6,
+    // retour visuel quand l'énergie manque : jauge d'avancement + secousse/éclair de refus (visuel seul)
+    paletteEnergyBarHeight: 3,
+    paletteDenyShakePx: 5,
+    paletteDenyShakeMs: 240,
+    paletteDenyFlashMs: 320,
+    paletteDenyFlashAlpha: 0.28,
     /** Lisibilité de la palette (passe 7) : nom du robot en police système grasse (la police pixel à 11 px
      *  ne tient pas dans les 132 px : « GÉNÉRATEUR » = 10 em), coût / bonus / aide à 13 px. */
     paletteNameFont: 12,
