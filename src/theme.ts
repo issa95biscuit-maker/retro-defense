@@ -444,6 +444,13 @@ export const sizes = {
     breachMs: 360,
     breachShakePx: 7,
     breachBorderPx: 14,
+    dangerZ: 0.28, // seuil z d'alerte de proximité avant brèche (visuel seul)
+    cannonRecoilPx: 9, // recul des canons jumeaux du tableau de bord au tir
+    cannonMuzzleRadius: 11, // rayon de l'éclair de bouche au tir
+    impactRays: 6, // rayons d'impact sur un drone
+    bossImpactRays: 10, // rayons d'impact à la destruction du Rug Mothership
+    bossKillFlashMs: 260,
+    bossKillFlashAlpha: 0.22,
     hudFont: 18,
     countdownFont: 120, // « 3-2-1 » des dernières secondes
     countdownOpacity: 0.45, // assez transparent pour voir les aliens derrière

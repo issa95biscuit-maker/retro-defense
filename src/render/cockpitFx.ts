@@ -16,6 +16,7 @@ export interface CockpitBurst {
   radius: number
   color: ColorKey
   label: string
+  big: boolean
 }
 
 export interface CockpitFx {
@@ -26,6 +27,8 @@ export interface CockpitFx {
   /** Dernière brèche (alien qui atteint l'écran : flash rouge/ambre + secousse). */
   breachAt: number
   breachPenalty: number
+  /** Dernière destruction du Rug Mothership en Cockpit (flash amorti). */
+  bossKillAt: number
   /** Pool fixe d'éclats d'impact + textes flottants (+30, +150, etc.). */
   bursts: CockpitBurst[]
   burstCursor: number
@@ -38,6 +41,7 @@ export function createCockpitFx(): CockpitFx {
     shotAt: -1e9,
     breachAt: -1e9,
     breachPenalty: 0,
+    bossKillAt: -1e9,
     bursts: Array.from({ length: K.burstPool }, () => ({
       active: false,
       x: 0,
@@ -47,6 +51,7 @@ export function createCockpitFx(): CockpitFx {
       radius: K.burstRadius,
       color: 'accent' as ColorKey,
       label: '',
+      big: false,
     })),
     burstCursor: 0,
   }
@@ -77,6 +82,8 @@ export function recordCockpitHit(
   b.radius = big ? K.bossBurstRadius : K.burstRadius
   b.color = color
   b.label = label
+  b.big = big
+  if (big) fx.bossKillAt = now
 }
 
 export function recordCockpitBreach(fx: CockpitFx, penalty: number, now: number): void {
@@ -89,6 +96,26 @@ export function cockpitBeamAlpha(fx: CockpitFx, now: number): number {
   const age = now - fx.shotAt
   if (age < 0 || age >= K.beamMs) return 0
   return 1 - age / K.beamMs
+}
+
+/** Recul (en pixels) des canons jumeaux du tableau de bord juste après un tir. */
+export function cockpitCannonRecoil(fx: CockpitFx, now: number): number {
+  const a = cockpitBeamAlpha(fx, now)
+  return a > 0 ? a * a * K.cannonRecoilPx : 0
+}
+
+/** Intensité [0..1] de l'alerte de proximité d'un alien sur le point de franchir le pare-brise. */
+export function cockpitThreatIntensity(z: number, dangerZ: number = K.dangerZ): number {
+  if (dangerZ <= 0 || z < 0 || z >= dangerZ) return 0
+  return 1 - z / dangerZ
+}
+
+/** Opacité [0..bossKillFlashAlpha] du flash d'écran amorti lors de la destruction du Boss. */
+export function cockpitBossFlashAlpha(fx: CockpitFx, now: number): number {
+  const age = now - fx.bossKillAt
+  if (age < 0 || age >= K.bossKillFlashMs) return 0
+  const t = 1 - age / K.bossKillFlashMs
+  return t * t * K.bossKillFlashAlpha
 }
 
 export interface BreachVisual {
