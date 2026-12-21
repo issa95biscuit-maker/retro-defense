@@ -9,6 +9,7 @@ import type { DailyLevel } from '../../src/game/level-types'
 import { simulate, playUntil } from '../../src/game/simulate'
 import { crashCoins } from '../../src/game/sim-fixtures'
 import { levelLabels, ROBOT_NAMES, dateSeed } from '../../src/game/view'
+import { createCockpitFx, recordCockpitShot } from '../../src/render/cockpitFx'
 import { drawCockpit } from '../../src/render/drawCockpit'
 import { drawGame } from '../../src/render/drawGame'
 import { registerKill, resetFx } from '../../src/render/fx'
@@ -170,7 +171,8 @@ function cockpitFrame(name: string, boss: boolean): void {
     }
   }
   const { surface, c } = newSurface()
-  const fx = { shotX: W * 0.4, shotY: H * 0.5, shotAt: 1000 - 80 }
+  const fx = createCockpitFx()
+  recordCockpitShot(fx, W * 0.4, H * 0.5, 1000 - 80)
   drawCockpit(c, st, W, H, 1000, fx)
   text(c, 'COCKPIT', 24, 34, sizes.cockpit.hudFont, colors.text)
   text(c, `${((st.durationTicks - st.tick) / 60).toFixed(1)} s`, W / 2 - 24, 34, sizes.cockpit.hudFont, colors.text)

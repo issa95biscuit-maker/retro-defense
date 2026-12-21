@@ -151,6 +151,26 @@ const sfx = {
   click(b) {
     tone(b, 0, 0.025, 1800, 0.5, 'square', { duty: 0.25, a: 0.001, r: 0.01 })
   },
+  // tintement doux du générateur (+25 ⚡) : deux notes aiguës montantes (mi 6 → la 6), sans bruit
+  // (n'utilise pas noise() : les autres fichiers et la musique restent identiques octet pour octet)
+  energy(b) {
+    tone(b, 0, 0.06, midi(88), 0.45, 'tri', { a: 0.002, r: 0.03 })
+    tone(b, 0.05, 0.09, midi(93), 0.5, 'tri', { a: 0.002, r: 0.06 })
+    tone(b, 0.05, 0.09, midi(105), 0.08, 'sine', { a: 0.002, r: 0.06 })
+  },
+  // pose d'un robot : « clonk » mécanique grave (chute de hauteur) puis petit bip de confirmation,
+  // distinct du « click » d'interface ; sans bruit (n'utilise pas noise() : autres fichiers inchangés)
+  place(b) {
+    tone(b, 0, 0.07, (t) => 260 * Math.exp(-t * 25) + 90, 0.7, 'square', { duty: 0.5, a: 0.001, r: 0.03 })
+    tone(b, 0, 0.06, (t) => 130 * Math.exp(-t * 20) + 50, 0.5, 'tri', { a: 0.001, r: 0.03 })
+    tone(b, 0.06, 0.05, midi(79), 0.3, 'square', { duty: 0.25, a: 0.002, r: 0.03 })
+  },
+  // impact du laser sur un alien qui survit (chaque quart de vie perdu) : « tic » métallique très court,
+  // pitch descendant ; sans bruit (n'utilise pas noise() : autres fichiers inchangés)
+  impact(b) {
+    tone(b, 0, 0.035, (t) => 1100 * Math.exp(-t * 40) + 300, 0.6, 'square', { duty: 0.125, a: 0.001, r: 0.02 })
+    tone(b, 0, 0.03, (t) => 520 * Math.exp(-t * 30) + 160, 0.35, 'tri', { a: 0.001, r: 0.02 })
+  },
 }
 const SFX_LEN = {
   shoot: 0.1,
@@ -163,6 +183,9 @@ const SFX_LEN = {
   victory: 1.25,
   defeat: 1.2,
   click: 0.03,
+  energy: 0.15,
+  place: 0.12,
+  impact: 0.045,
 }
 
 /** Boucle musicale : la mineur, 120 BPM, Am F C G × 4 + Am E (18 mesures = 36 s). */

@@ -17,6 +17,7 @@ import {
   step,
   stepTicks,
 } from './index'
+import { cloneState } from './engine'
 import { QUIET, json, ofType, put, quietGame, run } from './test-helpers'
 
 const C = GAME_CONFIG
@@ -99,6 +100,14 @@ describe('energy', () => {
     expect(s.energy).toBe(50)
     s = run(s, 240, QUIET).state // tick 720 = 12 s => gen +25
     expect(s.energy).toBe(75)
+  })
+
+  test('generator production emits a "produced" event (visual feedback only)', () => {
+    let s = quietGame()
+    s = placeRobot(s, 'generator', 2, 3, QUIET).state
+    const r = run(s, 360, QUIET)
+    expect(ofType(r.events, 'produced')).toEqual([{ type: 'produced', tick: 360, lane: 2, col: 3, amount: 25 }])
+    expect(r.state.energy).toBe(25)
   })
 
   test('two generators stack; recycling one stops its production', () => {
@@ -409,6 +418,33 @@ describe('flyer', () => {
   })
 })
 
+describe('per-tick work without allocations (same results)', () => {
+  test('lasers remove the dead in place on the new state; the previous state keeps its aliens', () => {
+    let s = quietGame()
+    s = put(s, 'laser', 1, 0, QUIET)
+    s = addAlien(s, { type: 'fast', lane: 1, x: 3, hp: 0.2 }, QUIET)
+    s = addAlien(s, { type: 'fast', lane: 3, x: 6 }, QUIET)
+    s = addAlien(s, { type: 'fast', lane: 1, x: 7 }, QUIET)
+    const before = json(s)
+    const r = stepTicks(s, 1, QUIET)
+    expect(json(s)).toEqual(before) // step never mutates its input
+    expect(s.aliens).toHaveLength(3)
+    expect(r.state.kills).toBe(1)
+    expect(r.state.aliens.map((a) => a.x > 5)).toEqual([true, true]) // survivors kept, in order
+    expect(r.state.aliens[0].lane).toBe(3)
+  })
+
+  test('the front-most touching robot blocks, whatever the placement order', () => {
+    let s = quietGame()
+    s = put(s, 'laser', 2, 3, QUIET) // placed first, behind
+    s = put(s, 'shield', 2, 4, QUIET) // placed second, in front
+    s = addAlien(s, { type: 'tank', lane: 2, x: 5 }, QUIET)
+    const r = run(s, 120, QUIET).state
+    expect(r.robots.find((x) => x.type === 'shield')?.hp as number).toBeLessThan(600)
+    expect(r.robots.find((x) => x.type === 'laser')?.hp).toBe(s.robots.find((x) => x.type === 'laser')?.hp)
+  })
+})
+
 describe('waves, boss, victory, defeat', () => {
   test('waves start at 20 s then every interval (default 25 s); aliens are spread, lanes in range', () => {
     let s = createGame(TRAINING_LEVEL, 7)
@@ -697,5 +733,58 @@ describe('level normalization', () => {
     const b = stepTicks(createGame(TRAINING_LEVEL, 8), 300).state
     expect(a.tick).toBe(300)
     expect(JSON.stringify(a)).toBe(JSON.stringify(b))
+  })
+})
+
+describe('cloneState (copie profonde à la main, appelée à chaque frame)', () => {
+  test('égale à l’aller-retour JSON, mais sans aucune référence partagée', () => {
+    const lvl = { ...TRAINING_LEVEL, boss: { hp: 500 }, robotBonuses: { laser: 20 } }
+    let s = createGame(lvl, 7)
+    s = placeRobot(s, 'generator', 0, 0).state
+    s = step(s, 22000).state
+    s = placeRobot(s, 'laser', 2, 1).state
+    s = step(s, 5000).state
+    expect(s.robots.length).toBeGreaterThan(0)
+    expect(s.aliens.length + s.pending.length).toBeGreaterThan(0)
+    const c = cloneState(s)
+    expect(c).toEqual(JSON.parse(JSON.stringify(s)))
+    expect(c).not.toBe(s)
+    expect(c.level).not.toBe(s.level)
+    expect(c.level.waves[0]).not.toBe(s.level.waves[0])
+    expect(c.level.waves[0].aliens[0]).not.toBe(s.level.waves[0].aliens[0])
+    expect(c.level.robotBonuses).not.toBe(s.level.robotBonuses)
+    expect(c.level.boss).not.toBe(s.level.boss)
+    expect(c.cooldownUntil).not.toBe(s.cooldownUntil)
+    expect(c.robots[0]).not.toBe(s.robots[0])
+    for (const a of s.aliens) expect(c.aliens.find((x) => x.id === a.id)).not.toBe(a)
+    if (s.pending.length) expect(c.pending[0]).not.toBe(s.pending[0])
+    // modifier la copie ne touche pas l'original
+    const before = JSON.stringify(s)
+    c.robots[0].hp = -1
+    c.level.waves[0].aliens[0].count = 99
+    c.cooldownUntil.laser = 12345
+    expect(JSON.stringify(s)).toBe(before)
+  })
+
+  test('niveau sans boss : boss reste null', () => {
+    const s = createGame(TRAINING_LEVEL, 1)
+    expect(s.level.boss).toBeNull()
+    expect(cloneState(s).level.boss).toBeNull()
+  })
+})
+
+describe('courbe de difficulté : plafond de Tanks par vague', () => {
+  test('normalizeLevel plafonne un groupe de Tanks à maxTanksPerGroup, pas les autres types', () => {
+    const lvl = normalizeLevel({
+      waves: [
+        { aliens: [{ type: 'tank', hp: 300, count: 12 }] },
+        { aliens: [{ type: 'rapide', hp: 100, count: 12 }] },
+        { aliens: [{ type: 'tank', hp: 300, count: 3 }] },
+      ],
+    })
+    expect(lvl.waves[0].aliens[0].count).toBe(GAME_CONFIG.waves.maxTanksPerGroup)
+    expect(lvl.waves[1].aliens[0].count).toBe(12)
+    expect(lvl.waves[2].aliens[0].count).toBe(3)
+    expect(normalizeLevel(lvl)).toEqual(lvl) // idempotent
   })
 })

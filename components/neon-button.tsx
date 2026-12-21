@@ -70,7 +70,7 @@ export function NeonButton({
           playSfx('click')
           onPress?.()
         }}
-        hitSlop={4}
+        hitSlop={small ? sizes.game.smallButtonHitSlop : 4}
         style={({ pressed }) => [
           styles.btn,
           small && styles.small,

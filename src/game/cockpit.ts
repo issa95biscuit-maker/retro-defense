@@ -241,6 +241,36 @@ export function createCockpit(
   }
 }
 
+/** Dernières secondes affichées en gros (« 3 », « 2 », « 1 ») à la fin d'une session Cockpit. */
+export const COCKPIT_COUNTDOWN_SEC = 3
+
+/**
+ * Chiffre du compte à rebours final à partir du temps restant en dixièmes de seconde :
+ * 3, 2 ou 1 pendant les 3 dernières secondes, null avant, à 0 et si la session est finie.
+ * Purement visuel : ne lit ni ne modifie l'état du Cockpit.
+ */
+export function cockpitCountdown(leftTenths: number, over = false): number | null {
+  if (over || !Number.isFinite(leftTenths) || leftTenths <= 0) return null
+  const sec = Math.ceil(leftTenths / 10)
+  return sec <= COCKPIT_COUNTDOWN_SEC ? sec : null
+}
+
+/**
+ * Mise en pause automatique du Cockpit quand l'appli passe en arrière-plan (AppState !== 'active').
+ * Ne met jamais en pause une session déjà terminée et ne reprend jamais toute seule au retour :
+ * le joueur appuie sur « Reprendre ». Sans effet sur le score.
+ */
+export function cockpitPauseOnAppState(appState: string, paused: boolean, over: boolean): boolean {
+  if (over) return false
+  return appState !== 'active' ? true : paused
+}
+
+/** Bascule pause / reprise du Cockpit (bouton ⏸ ou Retour Android). Sans effet une fois terminé. */
+export function cockpitTogglePause(paused: boolean, over: boolean): boolean {
+  if (over) return false
+  return !paused
+}
+
 export function isCockpitOver(state: CockpitState): boolean {
   return state.over
 }

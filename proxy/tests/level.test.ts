@@ -19,7 +19,7 @@ describe('generateLevel', () => {
     const by = Object.fromEntries(lvl.waves.map((w) => [w.token.id, w]));
     expect(by.bigdrop.alienType).toBe('tank'); // top 30
     expect(by.bigdrop.hp).toBe(Math.round(300 * 1.4));
-    expect(by.bigdrop.count).toBe(B.MAX_COUNT); // plafond
+    expect(by.bigdrop.count).toBe(B.TANK_MAX_COUNT); // plafond des Tanks
     expect(by.rugged.alienType).toBe('volant'); // -32 % hors top 30
     expect(by.rugged.hp).toBe(Math.round(120 * Math.min(2.6, B.HP_MULT_CAP)));
     expect(by.slide.alienType).toBe('rapide');
@@ -74,6 +74,13 @@ describe('generateLevel', () => {
 describe('formules', () => {
   test('PV plafonnés à ×HP_MULT_CAP', () => expect(hpFor('rapide', -90)).toBe(100 * B.HP_MULT_CAP));
   test('nombre plafonné à MAX_COUNT', () => expect(countFor(1e9)).toBe(B.MAX_COUNT));
+  test('Tanks plafonnés à TANK_MAX_COUNT (courbe de difficulté), autres types non', () => {
+    expect(countFor(1e9, 'tank')).toBe(B.TANK_MAX_COUNT);
+    expect(countFor(1e9, 'rapide')).toBe(B.MAX_COUNT);
+    expect(countFor(1e9, 'volant')).toBe(B.MAX_COUNT);
+    expect(countFor(0, 'tank')).toBe(B.BASE_COUNT);
+    expect(B.TANK_MAX_COUNT).toBeLessThan(B.MAX_COUNT);
+  });
   test('Tank prioritaire sur Volant', () =>
     expect(
       alienTypeFor({ id: 'x', symbol: 'X', name: 'X', image: null, change24h: -40, volume24h: 1, marketCap: 1, categoryRank: 5 }),

@@ -27,7 +27,8 @@ export function normalizeLevel(input: LevelInput, cfg: GameConfig = GAME_CONFIG)
     for (const g of Array.isArray(w?.aliens) ? w.aliens : []) {
       const type = ALIAS[String(g?.type).toLowerCase()]
       if (!type) continue
-      const count = finite(g.count) ? Math.min(Math.max(Math.floor(g.count), 0), cfg.waves.maxCountPerGroup) : 0
+      const cap = type === 'tank' ? cfg.waves.maxTanksPerGroup : cfg.waves.maxCountPerGroup
+      const count = finite(g.count) ? Math.min(Math.max(Math.floor(g.count), 0), cap) : 0
       if (count === 0) continue
       const base = cfg.aliens[type].baseHp
       const hp = finite(g.hp) && g.hp > 0 ? Math.min(Math.round(g.hp), cfg.waves.maxHpPerAlien) : base

@@ -11,20 +11,27 @@ import {
   type SkPath,
   type SkShader,
 } from '@shopify/react-native-skia'
-import { colors, sizes } from '@/src/theme'
+import { getSettings } from '@/src/settings'
+import { sizes, themeColor, type ColorKey } from '@/src/theme'
 
 /**
  * Objets Skia créés UNE seule fois (peintures, couleurs, formes unitaires) pour ne rien allouer
  * dans la boucle de rendu. Les formes sont définies dans une case de taille 1 centrée sur (0, 0)
  * et dessinées avec canvas.translate + canvas.scale.
  */
-export type ColorKey = keyof typeof colors
+export type { ColorKey }
 
 let colorCache: Partial<Record<ColorKey, SkColor>> = {}
+let colorblindCached = false
 export function col(k: ColorKey): SkColor {
+  const cb = getSettings().colorblind
+  if (cb !== colorblindCached) {
+    colorblindCached = cb
+    colorCache = {}
+  }
   let c = colorCache[k]
   if (!c) {
-    c = Skia.Color(colors[k])
+    c = Skia.Color(themeColor(k, cb))
     colorCache[k] = c
   }
   return c
@@ -75,12 +82,19 @@ export interface Shapes {
   generatorCore: SkPath
   laser: SkPath
   laserEye: SkPath
+  laserReticle: SkPath
+  laserImpactStar: SkPath
   shield: SkPath
   shieldMarks: SkPath
+  shieldCracks1: SkPath
+  shieldCracks2: SkPath
   fast: SkPath
   fastEyes: SkPath
+  fastChevron: SkPath
   tank: SkPath
   tankEyes: SkPath
+  tankArmor: SkPath
+  tankCracks: SkPath
   flyer: SkPath
   flyerEye: SkPath
   boss: SkPath
@@ -136,6 +150,32 @@ export function getShapes(): Shapes {
       .addRRect(RR(-0.36, 0.22, 0.56, 0.12, 0.05))
       .detach(),
     laserEye: B().addCircle(-0.08, -0.04, 0.07).detach(),
+    // Réticule de verrouillage laser (4 coins arcade autour de l'origine, rayon 1)
+    laserReticle: B()
+      .moveTo(-1, -0.55)
+      .lineTo(-1, -1)
+      .lineTo(-0.55, -1)
+      .moveTo(0.55, -1)
+      .lineTo(1, -1)
+      .lineTo(1, -0.55)
+      .moveTo(1, 0.55)
+      .lineTo(1, 1)
+      .lineTo(0.55, 1)
+      .moveTo(-0.55, 1)
+      .lineTo(-1, 1)
+      .lineTo(-1, 0.55)
+      .detach(),
+    // Étoile d'impact laser (4 branches principales + 4 étincelles diagonales, rayon 1, lisible sans couleur)
+    laserImpactStar: B()
+      .moveTo(-1, 0)
+      .lineTo(1, 0)
+      .moveTo(0, -1)
+      .lineTo(0, 1)
+      .moveTo(-0.62, -0.62)
+      .lineTo(0.62, 0.62)
+      .moveTo(-0.62, 0.62)
+      .lineTo(0.62, -0.62)
+      .detach(),
     // Bouclier : grand panneau vertical
     shield: B()
       .addRRect(RR(-0.18, -0.4, 0.36, 0.8, 0.12))
@@ -151,6 +191,28 @@ export function getShapes(): Shapes {
       .lineTo(0, 0.09)
       .lineTo(0.09, 0.16)
       .detach(),
+    // Fissures du bouclier : stade 1 (entamé) et stade 2 (critique)
+    shieldCracks1: B()
+      .moveTo(0.16, -0.26)
+      .lineTo(0.04, -0.17)
+      .lineTo(0.08, -0.09)
+      .lineTo(-0.04, -0.02)
+      .moveTo(-0.16, 0.14)
+      .lineTo(-0.05, 0.2)
+      .lineTo(0.03, 0.16)
+      .detach(),
+    shieldCracks2: B()
+      .moveTo(-0.17, -0.3)
+      .lineTo(-0.04, -0.19)
+      .lineTo(-0.09, -0.06)
+      .lineTo(0.05, 0.04)
+      .lineTo(-0.02, 0.22)
+      .lineTo(0.12, 0.34)
+      .moveTo(0.05, 0.04)
+      .lineTo(0.17, 0.09)
+      .moveTo(-0.09, -0.06)
+      .lineTo(-0.17, -0.01)
+      .detach(),
     // Rapide : soucoupe
     fast: B()
       .addOval(R(-0.34, -0.06, 0.68, 0.2))
@@ -161,9 +223,38 @@ export function getShapes(): Shapes {
       .lineTo(0.24, 0.24)
       .detach(),
     fastEyes: B().addCircle(-0.05, -0.1, 0.03).addCircle(0.05, -0.1, 0.03).detach(),
+    // Chevrons de vitesse << derrière la soucoupe Rapide (lisible sans couleur)
+    fastChevron: B()
+      .moveTo(0.48, -0.14)
+      .lineTo(0.38, 0)
+      .lineTo(0.48, 0.14)
+      .moveTo(0.62, -0.11)
+      .lineTo(0.54, 0)
+      .lineTo(0.62, 0.11)
+      .detach(),
     // Tank : hexagone blindé + mandibules
     tank: hex.detach(),
     tankEyes: B().addCircle(-0.12, -0.06, 0.05).addCircle(0.06, -0.06, 0.05).addCircle(-0.03, 0.08, 0.04).detach(),
+    // Plaques de blindage intactes et fissures d'usure du Tank
+    tankArmor: B()
+      .moveTo(-0.18, -0.18)
+      .lineTo(0.14, -0.18)
+      .lineTo(0.22, 0)
+      .lineTo(0.14, 0.18)
+      .lineTo(-0.18, 0.18)
+      .moveTo(0.14, -0.18)
+      .lineTo(0.06, 0)
+      .lineTo(0.14, 0.18)
+      .detach(),
+    tankCracks: B()
+      .moveTo(-0.24, -0.14)
+      .lineTo(-0.06, -0.02)
+      .lineTo(-0.12, 0.12)
+      .lineTo(0.04, 0.22)
+      .moveTo(0.22, -0.12)
+      .lineTo(0.08, 0.02)
+      .lineTo(0.18, 0.15)
+      .detach(),
     // Volant : ailes en delta
     flyer: B()
       .moveTo(-0.32, 0)
